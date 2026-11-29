@@ -205,14 +205,64 @@ async function getAllProducts() {
   return products.filter(isPubliclyLive);
 }
 
+// ── Homepage featured pieces ─────────────────────────────────
+// The homepage has three slots. A piece with `featured: true` is *pinned*: it
+// takes a slot ahead of everything else, for a launch or a gifting date. Any
+// slot left over is filled by a weekly rotation through the pieces that can be
+// bought now (not sold, reserved or awaiting a drop), so the homepage changes
+// every Monday at midnight Irish time and stays the same on every load in
+// between. Every piece gets its turn: each week takes the next few from a
+// fixed shuffle of the stock, then wraps round.
+//
+// Mirrored in scripts/build.js, which pre-renders the same picks for crawlers
+// and is rerun weekly by the convert-videos Action. Keep the two in step.
+const HOMEPAGE_SLOTS = 3;
+
+/** Weeks since the Monday of 5 Jan 1970, counted on the Irish calendar. */
+function rotationWeek(now = Date.now()) {
+  const ymd = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Dublin', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date(now));
+  const [y, m, d] = ymd.split('-').map(Number);
+  const day = Math.floor(Date.UTC(y, m - 1, d) / 864e5);
+  return Math.floor((day - 4) / 7);
+}
+
+/** A stable shuffle key for a piece: FNV-1a over its id. */
+function rotationKey(product) {
+  const id = String(product.id || product.slug || '');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+/** The pieces on the homepage this week: pinned first, then the rotation. */
+function homepagePicks(products, now = Date.now()) {
+  const pinned = products
+    .filter(p => p.featured === true && isListed(p))
+    .slice(0, HOMEPAGE_SLOTS);
+  const free = HOMEPAGE_SLOTS - pinned.length;
+  const pool = products
+    .filter(p => p.featured !== true && isPubliclyLive(p))
+    .sort((a, b) => rotationKey(a) - rotationKey(b)
+      || String(a.id).localeCompare(String(b.id)));
+  if (free <= 0 || !pool.length) return pinned;
+  const n = pool.length;
+  const start = (((rotationWeek(now) * free) % n) + n) % n;
+  const picks = [];
+  for (let i = 0; i < Math.min(free, n); i++) picks.push(pool[(start + i) % n]);
+  return pinned.concat(picks);
+}
+
 /**
  * Get featured products for homepage
  */
 async function getFeaturedProducts() {
   const products = await loadProducts();
-  return products.filter(product =>
-    product.featured === true && isPubliclyLive(product)
-  );
+  return homepagePicks(products);
 }
 
 /**
@@ -340,6 +390,8 @@ if (typeof window !== 'undefined') {
     dropLabel,
     dropBadge,
     isKeepsake,
+    homepagePicks,
+    rotationWeek,
     loadSale,
     saleActive,
     priceNow,

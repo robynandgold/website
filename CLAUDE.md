@@ -110,8 +110,9 @@ sandbox and say nothing about the site.
   (`npx wrangler deploy`). Live in ~2–3 minutes.
 - Failsafe: the **Deploy to Cloudflare (failsafe)** Action, run by hand, for
   when Cloudflare's build queue is stuck.
-- `convert-videos.yml` only fires on pushes touching `incoming/**`,
-  `src/images/products/**` or `src/data/products.json` — it transcodes video,
+- `convert-videos.yml` fires on pushes touching `incoming/**`,
+  `src/images/products/**` or `src/data/products.json`, and every Monday at
+  00:10 UTC for the featured rotation — it transcodes video,
   shrinks photos, reruns the build, and pushes an auto-build commit.
 - Rollback: Cloudflare keeps prior Worker versions; code rollback is
   `git revert`.
@@ -196,7 +197,12 @@ optional `soldAt`, `dropAt`, `keepsake`.
   badge over a pending drop. Refused in `worker/checkout.js` **before** the VIP
   gate: an early-access link is permission to buy ahead of a drop, never
   permission to take a piece somebody else is holding.
-- `featured: true` → homepage, capped at 3 (enforced in the admin page).
+- `featured: true` → *pinned* to the homepage, capped at 3 (enforced in the
+  admin page). Slots not pinned are filled by a weekly rotation through
+  buyable pieces, turning over Monday 00:00 Irish time: `homepagePicks()` in
+  `src/js/products.js`, mirrored in `scripts/build.js` (a unit test checks they
+  agree). `convert-videos.yml` also runs on a Monday cron to rebuild, which
+  pushes an auto-build commit and so a deploy each week.
 - `dropAt` → ISO UTC instant. The piece is shown before it drops with a
   "Drops <date>" badge and no way to buy it; `previewDrop: false` keeps it
   hidden until the moment it drops instead. `isListed()` (shown) and

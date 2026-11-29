@@ -150,31 +150,31 @@
         <!-- Pre-rendered by scripts/build.js; the inline JS below re-renders it. -->
         <div id="featured-grid" class="product-grid"><!-- BUILD:featured-grid -->
         <article class="product-card">
-          <a class="product-card-link-wrap" href="pages/product/18ct-yellow-gold-emerald-and-diamond-star-set-band-z1dmn.html">
-            <img src="/images/products/IMG_1107.jpeg" alt="18ct Yellow Gold Emerald and Diamond Star-set Band" class="product-card-image" width="600" height="600" loading="lazy" />
-            <div class="product-card-body">
-              <h3 class="product-card-title">18ct Yellow Gold Emerald and Diamond Star-set Band</h3>
-              <p class="product-card-price">€925.00</p>
-              <span class="product-card-link">View details</span>
-            </div>
-          </a>
-        </article>
-        <article class="product-card">
-          <a class="product-card-link-wrap" href="pages/product/9ct-yellow-gold-pink-tourmaline-and-diamond-heart-ring-cuqxk.html">
-            <img src="/images/products/IMG_1119.jpeg" alt="9ct Yellow Gold Pink Tourmaline and Diamond Heart Ring" class="product-card-image" width="600" height="600" loading="lazy" />
-            <div class="product-card-body">
-              <h3 class="product-card-title">9ct Yellow Gold Pink Tourmaline and Diamond Heart Ring</h3>
-              <p class="product-card-price">€595.00</p>
-              <span class="product-card-link">View details</span>
-            </div>
-          </a>
-        </article>
-        <article class="product-card">
           <a class="product-card-link-wrap" href="pages/product/hera-osnql.html">
             <img src="/images/products/IMG_2152.jpeg" alt="Hera" class="product-card-image" width="600" height="600" loading="lazy" />
             <div class="product-card-body">
               <h3 class="product-card-title">Hera</h3>
               <p class="product-card-price">€2575.00</p>
+              <span class="product-card-link">View details</span>
+            </div>
+          </a>
+        </article>
+        <article class="product-card">
+          <a class="product-card-link-wrap" href="pages/product/asteria-31y52.html">
+            <img src="/images/products/IMG_2123.jpeg" alt="Asteria" class="product-card-image" width="600" height="600" loading="lazy" />
+            <div class="product-card-body">
+              <h3 class="product-card-title">Asteria</h3>
+              <p class="product-card-price">€1675.00</p>
+              <span class="product-card-link">View details</span>
+            </div>
+          </a>
+        </article>
+        <article class="product-card">
+          <a class="product-card-link-wrap" href="pages/product/18ct-yellow-gold-diamond-gypsy-ring-ogfy9.html">
+            <img src="/images/products/IMG_8136.jpeg" alt="18ct Yellow Gold Diamond Gypsy Ring" class="product-card-image" width="600" height="600" loading="lazy" />
+            <div class="product-card-body">
+              <h3 class="product-card-title">18ct Yellow Gold Diamond Gypsy Ring</h3>
+              <p class="product-card-price">€925.00</p>
               <span class="product-card-link">View details</span>
             </div>
           </a>
@@ -246,15 +246,18 @@
         
         if (!grid || !Array.isArray(products) || products.length === 0) return;
         
-        // Filter for featured, available products whose GMT drop (if any) has passed
+        // Pinned pieces first, then this week's rotation through the stock
+        // (homepagePicks in js/products.js). Without it, the pinned ones only.
         const now = Date.now();
-        const featuredProducts = products.filter(product =>
-          product.featured === true &&
-          product.available === true &&
-          // A scheduled piece is teased here too, badged and unbuyable.
-          (!product.dropAt || !(Date.parse(product.dropAt) > now) || product.previewDrop !== false)
-        );
-        
+        const featuredProducts = window.ProductsAPI?.homepagePicks
+          ? window.ProductsAPI.homepagePicks(products, now)
+          : products.filter(product =>
+              product.featured === true &&
+              product.available === true &&
+              // A scheduled piece is teased here too, badged and unbuyable.
+              (!product.dropAt || !(Date.parse(product.dropAt) > now) || product.previewDrop !== false)
+            );
+
         grid.innerHTML = featuredProducts.slice(0, 3).map(product => {
           const price = (window?.ProductsAPI?.priceMarkup)
             ? window.ProductsAPI.priceMarkup(product, sale)

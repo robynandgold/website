@@ -2329,5 +2329,31 @@
     "videos": [
       "/images/products/IMG_3966.mp4"
     ]
+  },
+  {
+    "id": "electra-xgggw",
+    "name": "Electra",
+    "slug": "electra-xgggw",
+    "description": "A heavy vintage cigar band in 9ct yellow gold, reworked with a single old-cut diamond. The diamond sits at the centre of an eight-point star, its long rays cut into the broad, softly curved face of the ring. The band has a mirror polish and a satisfying weight on the hand, with plenty of uninterrupted gold around the setting.\n\nFully hallmarked.\n\n9.3g",
+    "size": "UK Q½ · US 8.5",
+    "price": 1280,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": true,
+    "category": "rings",
+    "available": true,
+    "reserved": false,
+    "dropAt": "2026-12-02T18:00:00.000Z",
+    "previewDrop": true,
+    "createdAt": "2026-11-29T18:25:45.480Z",
+    "images": [
+      "/images/products/IMG_3908.jpeg",
+      "/images/products/IMG_3906.jpeg",
+      "/images/products/IMG_3905.jpeg",
+      "/images/products/IMG_3911.jpeg"
+    ],
+    "videos": [
+      "/images/products/IMG_3904.mp4"
+    ]
   }
 ]

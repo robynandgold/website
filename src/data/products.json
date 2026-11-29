@@ -2209,7 +2209,7 @@
     "featured": false,
     "keepsake": false,
     "category": "rings",
-    "available": true,
+    "available": false,
     "reserved": false,
     "dropAt": "",
     "previewDrop": true,
@@ -2223,7 +2223,8 @@
     ],
     "videos": [
       "/images/products/IMG_3662.mp4"
-    ]
+    ],
+    "soldAt": "2026-11-29T20:16:40.471Z"
   },
   {
     "id": "10ct-yellow-gold-diamond-ribbon-twist-band-7dxdw",

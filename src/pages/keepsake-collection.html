@@ -186,6 +186,17 @@
           <p class="shop-count" id="keepsake-count"><!-- BUILD:keepsake-count -->Showing 8 pieces<!-- /BUILD:keepsake-count --></p>
           <h2 class="visually-hidden">Keepsake pieces</h2>
           <div id="keepsake-list" class="product-grid"><!-- BUILD:keepsake-grid -->
+        <article class="product-card is-scheduled">
+          <span class="drop-badge">Drops 2 Dec</span>
+          <a class="product-card-link-wrap" href="product/electra-xgggw.html">
+            <img src="/images/products/IMG_3908.jpeg" alt="Electra" class="product-card-image" width="600" height="600" loading="lazy" />
+            <div class="product-card-body">
+              <h3 class="product-card-title">Electra</h3>
+              <p class="product-card-price">€1280.00</p>
+              <span class="product-card-link">View details</span>
+            </div>
+          </a>
+        </article>
         <article class="product-card">
           <a class="product-card-link-wrap" href="product/amphitrite-9s688.html">
             <img src="/images/products/IMG_2104.jpeg" alt="Amphitrite" class="product-card-image" width="600" height="600" loading="lazy" />
@@ -197,11 +208,11 @@
           </a>
         </article>
         <article class="product-card">
-          <a class="product-card-link-wrap" href="product/hera-osnql.html">
-            <img src="/images/products/IMG_2152.jpeg" alt="Hera" class="product-card-image" width="600" height="600" loading="lazy" />
+          <a class="product-card-link-wrap" href="product/persephone-ythgv.html">
+            <img src="/images/products/IMG_2130.jpeg" alt="Persephone" class="product-card-image" width="600" height="600" loading="lazy" />
             <div class="product-card-body">
-              <h3 class="product-card-title">Hera</h3>
-              <p class="product-card-price">€2575.00</p>
+              <h3 class="product-card-title">Persephone</h3>
+              <p class="product-card-price">€1050.00</p>
               <span class="product-card-link">View details</span>
             </div>
           </a>
@@ -217,11 +228,11 @@
           </a>
         </article>
         <article class="product-card">
-          <a class="product-card-link-wrap" href="product/asteria-31y52.html">
-            <img src="/images/products/IMG_2123.jpeg" alt="Asteria" class="product-card-image" width="600" height="600" loading="lazy" />
+          <a class="product-card-link-wrap" href="product/theia-vkj0d.html">
+            <img src="/images/products/IMG_2114.jpeg" alt="Theia" class="product-card-image" width="600" height="600" loading="lazy" />
             <div class="product-card-body">
-              <h3 class="product-card-title">Asteria</h3>
-              <p class="product-card-price">€1675.00</p>
+              <h3 class="product-card-title">Theia</h3>
+              <p class="product-card-price">€1180.00</p>
               <span class="product-card-link">View details</span>
             </div>
           </a>
@@ -236,33 +247,22 @@
             </div>
           </a>
         </article>
-        <article class="product-card is-scheduled">
-          <span class="drop-badge">Drops 2 Dec</span>
-          <a class="product-card-link-wrap" href="product/electra-xgggw.html">
-            <img src="/images/products/IMG_3908.jpeg" alt="Electra" class="product-card-image" width="600" height="600" loading="lazy" />
+        <article class="product-card">
+          <a class="product-card-link-wrap" href="product/hera-osnql.html">
+            <img src="/images/products/IMG_2152.jpeg" alt="Hera" class="product-card-image" width="600" height="600" loading="lazy" />
             <div class="product-card-body">
-              <h3 class="product-card-title">Electra</h3>
-              <p class="product-card-price">€1280.00</p>
+              <h3 class="product-card-title">Hera</h3>
+              <p class="product-card-price">€2575.00</p>
               <span class="product-card-link">View details</span>
             </div>
           </a>
         </article>
         <article class="product-card">
-          <a class="product-card-link-wrap" href="product/theia-vkj0d.html">
-            <img src="/images/products/IMG_2114.jpeg" alt="Theia" class="product-card-image" width="600" height="600" loading="lazy" />
+          <a class="product-card-link-wrap" href="product/asteria-31y52.html">
+            <img src="/images/products/IMG_2123.jpeg" alt="Asteria" class="product-card-image" width="600" height="600" loading="lazy" />
             <div class="product-card-body">
-              <h3 class="product-card-title">Theia</h3>
-              <p class="product-card-price">€1180.00</p>
-              <span class="product-card-link">View details</span>
-            </div>
-          </a>
-        </article>
-        <article class="product-card">
-          <a class="product-card-link-wrap" href="product/persephone-ythgv.html">
-            <img src="/images/products/IMG_2130.jpeg" alt="Persephone" class="product-card-image" width="600" height="600" loading="lazy" />
-            <div class="product-card-body">
-              <h3 class="product-card-title">Persephone</h3>
-              <p class="product-card-price">€1050.00</p>
+              <h3 class="product-card-title">Asteria</h3>
+              <p class="product-card-price">€1675.00</p>
               <span class="product-card-link">View details</span>
             </div>
           </a>
@@ -349,9 +349,12 @@
 
       const sale = window.ProductsAPI?.loadSale ? await window.ProductsAPI.loadSale() : null;
 
+      // Newest first by date added, matching the shop's default sort and the
+      // build's pre-rendered order. Items without a date sort last.
+      const added = p => p.createdAt ? Date.parse(p.createdAt) : -Infinity;
       const keepsakes = products
         .filter(p => isKeepsake(p) && isLive(p))
-        .sort((a, b) => b.price - a.price);
+        .sort((a, b) => added(b) - added(a));
 
       if (keepsakes.length === 0) return;
 

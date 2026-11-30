@@ -762,7 +762,10 @@ function injectPages(products) {
     .sort((a, b) => new Date(b.soldAt || b.createdAt || 0) - new Date(a.soldAt || a.createdAt || 0));
   const featured = live.filter(p => p.featured).slice(0, 3);
   // Dearest first, matching the order the page's own JS sorts them into.
-  const keepsakes = live.filter(p => p.keepsake === true).sort((a, b) => b.price - a.price);
+  // Newest first by date added; must match the page's own sort in
+  // keepsake-collection.html so the grid doesn't reorder on load.
+  const added = p => p.createdAt ? Date.parse(p.createdAt) : -Infinity;
+  const keepsakes = live.filter(p => p.keepsake === true).sort((a, b) => added(b) - added(a));
 
   writeRegion(INJECT_PAGES.shop, 'shop-grid', gridMarkup(live, 'product/') + '\n          ');
   writeRegion(

@@ -2383,5 +2383,33 @@
     "videos": [
       "/images/products/IMG_3899.mp4"
     ]
+  },
+  {
+    "id": "maia-zpa8t",
+    "name": "Maia",
+    "slug": "maia-zpa8t",
+    "description": "Set with 28 round brilliant-cut diamonds, Maia pairs soft, smoky toned diamonds with warm 10ct yellow gold. Each diamond is framed in gold and separated by a polished crossover link, giving the bracelet its distinctive pattern. She is a true vintage showstopper!\n\nEstimated total diamond weight 1.40 ct. \n\n7 inches in length, 5.1 mm in width. \n\n11.2g",
+    "size": "",
+    "price": 1595,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": true,
+    "category": "bracelets",
+    "available": true,
+    "reserved": false,
+    "dropAt": "2026-12-02T18:00:00.000Z",
+    "previewDrop": true,
+    "createdAt": "2026-12-01T20:21:09.242Z",
+    "images": [
+      "/images/products/IMG_3929.jpeg",
+      "/images/products/IMG_3928.jpeg",
+      "/images/products/IMG_3927.jpeg",
+      "/images/products/IMG_3926.jpeg",
+      "/images/products/IMG_3925.jpeg",
+      "/images/products/IMG_3923.jpeg"
+    ],
+    "videos": [
+      "/images/products/IMG_3930.mp4"
+    ]
   }
 ]

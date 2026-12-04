@@ -5,6 +5,12 @@ name: Convert product videos to mp4
 # repoint products.json. Oversized photos are shrunk for the web too. Also
 # regenerates the static product pages and sitemap. Runs after the admin
 # tool publishes, and can be run by hand from the Actions tab.
+#
+# Also runs every Monday just after midnight Irish time, so the homepage's
+# pre-rendered featured grid moves on with the weekly rotation
+# (homepagePicks in scripts/build.js). 00:10 UTC is after midnight in Dublin
+# in both summer and winter time. Shoppers' browsers pick the week's pieces
+# themselves, so a late or missed run only leaves crawlers a week behind.
 
 on:
   push:
@@ -13,6 +19,8 @@ on:
       - 'incoming/**'
       - 'src/images/products/**'
       - 'src/data/products.json'
+  schedule:
+    - cron: '10 0 * * 1'
   workflow_dispatch:
 
 permissions:

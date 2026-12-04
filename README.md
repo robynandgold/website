@@ -137,7 +137,21 @@ relist. Ticking Sold clears Reserved for you, and a piece can never be both.
 
 ### Featuring a product on the homepage
 
-Set `"featured": true`. The homepage displays the first 3 featured products.
+The homepage shows three pieces, and they change by themselves every Monday at
+midnight Irish time. Each week takes the next three from a fixed shuffle of
+everything that can be bought now, so every piece gets its turn and a sold,
+reserved or not-yet-dropped piece is never rotated in. The choice is the same
+on every page load that week.
+
+To override it for a launch or a gifting date, tick **Pin to homepage** on the
+admin page (`"featured": true`). Pinned pieces take the first slots and the
+rotation fills whatever is left; pin three and the rotation pauses until one
+is unpinned. A pinned piece with a drop is shown ahead of it, badged, as in
+the shop. Unpin it afterwards, or it stays there.
+
+The convert-videos Action reruns the build every Monday so the pre-rendered
+grid crawlers see moves on too. Shoppers' browsers work the week out for
+themselves, so a late run changes nothing for them.
 
 ### Running a sale
 

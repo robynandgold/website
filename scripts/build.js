@@ -457,7 +457,7 @@ ${hintMarkup()}`;
           ${buyBlock}
           <div class="product-detail-copy" style="margin-top: 1.8rem;">${escapeHtml(product.description || '')}</div>
           <p class="product-detail-vintage-note" style="margin-top: 1.4rem; font-size: 0.8rem; line-height: 1.6; color: var(--muted);">
-            This is a vintage or antique piece. Gentle signs of age and wear form part of its unique character.
+            This is a preloved, vintage or antique piece. Gentle signs of age and wear form part of its unique character.
             Vintage and antique jewellery cannot be guaranteed against future wear, accidental damage or changes
             that may occur through everyday use. Please refer to our
             <a href="/pages/terms.html" style="color: var(--ink);">Terms</a> for further information.

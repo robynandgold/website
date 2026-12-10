@@ -242,12 +242,10 @@ endpoint, and with no country at all all three tiers are offered. The webhook
 cross-checks the paid rate against the real delivery country afterwards and
 emails the shop on a shortfall.
 
-Free postage codes are ours, not Stripe's: Stripe promotion codes only discount
-line items, never postage. The cart has a "Postage code" field (and reads
-`cart?postage=CODE` from a shared link), previews it via `GET /api/postage-code`,
-and posts it as `postageCode`; checkout re-checks it against the
-`FREE_POSTAGE_CODES` secret and offers the zone's rate at €0, tagging the
-session `postage_code` so the webhook's shortfall alert stays quiet.
+Stripe promotion codes (the admin page's codes, typed on Stripe's page) only
+ever discount line items, never postage. A "free postage" code is therefore a
+fixed amount off the items, created in Stripe; a cart-side postage code field
+was built and removed (PR 136) because the shop wants codes typed at Stripe.
 
 The rates are also written out as prose on the FAQ and Terms pages; a unit test
 fails if those stop matching `SHIPPING_ZONES`, so change both or neither.

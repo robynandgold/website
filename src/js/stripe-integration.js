@@ -42,6 +42,10 @@ async function initiateCheckout() {
   const shippingCountry =
     (typeof window.getShippingCountry === 'function' && window.getShippingCountry()) || undefined;
 
+  // A free postage code the cart has confirmed. The Worker checks it again.
+  const postageCode =
+    (typeof window.getPostageCode === 'function' && window.getPostageCode()) || undefined;
+
   try {
     // Call our serverless function to create Stripe Checkout session
     const response = await fetch('/api/create-checkout-session', {
@@ -52,6 +56,7 @@ async function initiateCheckout() {
       body: JSON.stringify({
         items: cartItems,
         shippingCountry,
+        postageCode,
         successUrl: `${window.location.origin}/pages/success.html`,
         cancelUrl: `${window.location.origin}/pages/cart.html`
       })

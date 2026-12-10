@@ -1624,6 +1624,44 @@ a {
   margin: -0.2rem 0 0;
 }
 
+.cart-postage-code {
+  margin: 0.9rem 0 0;
+}
+
+.cart-postage-code-row {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.cart-postage-code-input {
+  flex: 1;
+  min-width: 0;
+  font-family: inherit;
+  font-size: 0.9rem;
+  color: var(--ink);
+  text-transform: uppercase;
+  background: #fff;
+  border: 1px solid rgba(221, 209, 194, 0.9);
+  border-radius: var(--radius-md);
+  padding: 0.5rem 0.6rem;
+}
+
+.cart-postage-code-apply {
+  flex: none;
+  padding: 0.5rem 1rem;
+}
+
+.cart-postage-code-status {
+  font-size: 0.76rem;
+  color: var(--muted);
+  margin: 0.35rem 0 0;
+  min-height: 1em;
+}
+
+.cart-postage-code-status.is-ok {
+  color: var(--ink);
+}
+
 /* The sticky bar is for phones only — on desktop the order summary already
    carries the total and the checkout button. It is turned back on, and its
    hidden state handled, in the phone media query further down. */

@@ -343,6 +343,7 @@ Variables and Secrets):
 | `ADMIN_PASSWORD` | admin login | Publish-page password |
 | `RESEND_API_KEY` | webhook | Confirmation + recovery emails |
 | `VIP_SECRET` | checkout, vip-link | Signs per-piece early-access (drop) links; unset → early purchase is never allowed |
+| `FREE_POSTAGE_CODES` | checkout, postage-code | Comma-separated free postage codes; unset → no code works. Edit in the dashboard to add or switch off a code, no deploy needed |
 
 **Worker bindings** (Cloudflare → Workers & Pages → website → Settings →
 Bindings):

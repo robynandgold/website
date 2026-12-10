@@ -11,8 +11,7 @@ import { saleActive, priceFor } from './pricing.js';
 import {
   ALLOWED_COUNTRIES,
   resolveShippingCountry,
-  shippingOptionsWithCode,
-  validPostageCode,
+  shippingOptionsForCountry,
 } from './shipping.js';
 
 const GH_OWNER = 'robynandgold';
@@ -134,7 +133,7 @@ export async function handleCheckout(request, env) {
   });
 
   try {
-    const { items, successUrl, cancelUrl, shippingCountry, postageCode } = await request.json();
+    const { items, successUrl, cancelUrl, shippingCountry } = await request.json();
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return json({ error: 'No items provided' }, 400);
@@ -216,11 +215,6 @@ export async function handleCheckout(request, env) {
       request && request.cf && request.cf.country
     );
 
-    // A free postage code from the cart, checked against the live list here
-    // rather than trusted. An unknown or switched-off code is simply ignored,
-    // so the shopper pays normal postage instead of hitting an error.
-    const freeCode = validPostageCode(postageCode, env);
-
     const session = await stripe.checkout.sessions.create({
       // No payment_method_types: let Stripe offer every method enabled in the
       // Dashboard (cards, wallets, Link, …) based on the buyer's device/locale.
@@ -247,7 +241,7 @@ export async function handleCheckout(request, env) {
       shipping_address_collection: {
         allowed_countries: ALLOWED_COUNTRIES,
       },
-      shipping_options: shippingOptionsWithCode(destination, freeCode),
+      shipping_options: shippingOptionsForCountry(destination),
       success_url: successUrl || `${env.SITE_URL}/pages/success.html?session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: cancelUrl || `${env.SITE_URL}/pages/cart.html`,
       metadata: {
@@ -256,9 +250,6 @@ export async function handleCheckout(request, env) {
         // What the postage was quoted against, so a mismatch alert can be
         // traced back to what the shopper was actually shown.
         ...(destination ? { quoted_for: destination } : {}),
-        // Lets the webhook tell waived postage from underpaid postage, and
-        // shows in the Stripe dashboard which orders used the code.
-        ...(freeCode ? { postage_code: freeCode } : {}),
       },
     });
 

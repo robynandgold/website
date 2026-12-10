@@ -96,19 +96,6 @@
               <span id="cart-postage">—</span>
             </div>
             <p class="cart-shipping-estimate" id="cart-postage-estimate"></p>
-
-            <!-- A free postage code. Checked with the Worker for the preview
-                 here, and again by checkout itself, which never takes the
-                 cart's word for it. -->
-            <form class="cart-postage-code" id="postage-code-form" novalidate>
-              <label class="cart-shipping-label" for="postage-code">Postage code</label>
-              <div class="cart-postage-code-row">
-                <input type="text" id="postage-code" class="cart-postage-code-input"
-                       autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="32">
-                <button type="submit" class="btn btn-ghost cart-postage-code-apply" id="postage-code-apply">Apply</button>
-              </div>
-              <p class="cart-postage-code-status" id="postage-code-status" role="status" aria-live="polite"></p>
-            </form>
           </div>
 
           <div class="cart-summary-row cart-summary-row--total" id="cart-total-row" hidden>
@@ -291,64 +278,6 @@
       renderCart();
     }
 
-    // ---- Free postage code ------------------------------------------------
-    // Kept for the visit (sessionStorage) so it survives a trip back to the
-    // shop, and picked up from a shared link such as cart.html?postage=CODE.
-    const POSTAGE_CODE_MEMORY = 'rg_postage_code';
-    let postageCode = null;   // set only once the Worker has confirmed it
-
-    window.getPostageCode = function () { return postageCode; };
-
-    function setPostageStatus(text, ok) {
-      const el = document.getElementById('postage-code-status');
-      el.textContent = text;
-      el.classList.toggle('is-ok', Boolean(ok));
-    }
-
-    async function applyPostageCode(raw, quiet) {
-      const code = String(raw || '').trim().toUpperCase();
-      const input = document.getElementById('postage-code');
-      if (!code) {
-        postageCode = null;
-        try { sessionStorage.removeItem(POSTAGE_CODE_MEMORY); } catch (e) { /* private mode */ }
-        setPostageStatus('', false);
-        renderCart();
-        return;
-      }
-      input.value = code;
-      let valid = false;
-      try {
-        const res = await fetch('/api/postage-code?code=' + encodeURIComponent(code),
-          { headers: { 'Accept': 'application/json' } });
-        if (res.ok) valid = Boolean((await res.json()).valid);
-      } catch (e) { /* treated as not applied */ }
-
-      if (valid) {
-        postageCode = code;
-        try { sessionStorage.setItem(POSTAGE_CODE_MEMORY, code); } catch (e) { /* private mode */ }
-        setPostageStatus(`${code} applied: free postage`, true);
-      } else {
-        postageCode = null;
-        try { sessionStorage.removeItem(POSTAGE_CODE_MEMORY); } catch (e) { /* private mode */ }
-        if (!quiet) setPostageStatus('That code isn’t valid.', false);
-      }
-      renderCart();
-    }
-
-    document.getElementById('postage-code-form').addEventListener('submit', (e) => {
-      e.preventDefault();
-      applyPostageCode(document.getElementById('postage-code').value, false);
-    });
-
-    function initPostageCode() {
-      let shared = null;
-      try { shared = new URLSearchParams(window.location.search).get('postage'); } catch (e) { /* old browser */ }
-      let remembered = null;
-      try { remembered = sessionStorage.getItem(POSTAGE_CODE_MEMORY); } catch (e) { /* private mode */ }
-      const code = shared || remembered;
-      if (code) applyPostageCode(code, !shared);
-    }
-
     // Subtotal, postage and total, in the summary and the sticky mobile bar.
     function renderTotals(subtotal) {
       const zone = zoneFor(window.getShippingCountry());
@@ -368,7 +297,7 @@
         return;
       }
 
-      const postage = postageCode ? 0 : zone.amount / 100;
+      const postage = zone.amount / 100;
       document.getElementById('cart-postage').textContent = postage === 0 ? 'Free' : fmt(postage);
       document.getElementById('cart-postage-estimate').textContent =
         `${zone.minDays}–${zone.maxDays} business days, tracked and insured`;
@@ -472,7 +401,7 @@
     document.addEventListener('DOMContentLoaded', () => {
       renderCart();
       refreshLivePrices().then(renderCart);
-      loadShipping().then(initPostageCode);
+      loadShipping();
     });
   </script>
   <script src="../js/banners.js"></script>

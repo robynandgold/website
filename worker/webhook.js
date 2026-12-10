@@ -169,8 +169,6 @@ async function alertOnShippingMismatch(session, env) {
   const country = ship && ship.address && ship.address.country;
   const paid = session.shipping_cost && session.shipping_cost.amount_total;
   if (!country || paid == null) return;
-  // Postage waived by a free postage code is not a shortfall.
-  if (session.metadata && session.metadata.postage_code) return;
 
   const zone = zoneForCountry(country);
   if (!zone) return;

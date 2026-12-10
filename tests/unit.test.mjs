@@ -19,9 +19,6 @@ import {
   resolveShippingCountry,
   shippingOptionsForCountry,
   shippingTable,
-  freePostageCodes,
-  validPostageCode,
-  shippingOptionsWithCode,
 } from '../worker/shipping.js';
 import {
   catalogue, saleConfig, loadProductsApi, loadBuild, loadBanners, priceCases, read, SRC,
@@ -426,47 +423,6 @@ describe('which destination a checkout is quoted for', () => {
     const options = shippingOptionsForCountry(null);
     const amounts = options.map(o => o.shipping_rate_data.fixed_amount.amount);
     assert.deepEqual(amounts, [1000, 1500, 3500]);
-  });
-});
-
-// Free postage codes. Stripe coupons can't touch postage, so the code is ours:
-// checked in the Worker against the FREE_POSTAGE_CODES secret, and turned into
-// the same rate at €0. Nothing the browser sends can set an amount.
-describe('free postage codes', () => {
-  const env = { FREE_POSTAGE_CODES: ' FreePostage , GIFT-2027,, x ' };
-
-  test('the secret is read as a list, upper-cased, junk dropped', () => {
-    assert.deepEqual(freePostageCodes(env), ['FREEPOSTAGE', 'GIFT-2027']);
-    assert.deepEqual(freePostageCodes({}), []);
-  });
-
-  test('a code matches whatever its case or spacing, and nothing else does', () => {
-    assert.equal(validPostageCode(' freepostage ', env), 'FREEPOSTAGE');
-    assert.equal(validPostageCode('GIFT-2027', env), 'GIFT-2027');
-    assert.equal(validPostageCode('FREEPOSTAGE2', env), null);
-    assert.equal(validPostageCode('', env), null);
-    assert.equal(validPostageCode(undefined, env), null);
-    assert.equal(validPostageCode({ code: 'FREEPOSTAGE' }, env), null);
-    // With no secret set, no code works.
-    assert.equal(validPostageCode('FREEPOSTAGE', {}), null);
-  });
-
-  test('a valid code waives every zone, keeping its name and estimate', () => {
-    for (const country of ['IE', 'GB', 'AU', null]) {
-      const normal = shippingOptionsForCountry(country);
-      const free = shippingOptionsWithCode(country, 'FREEPOSTAGE');
-      assert.equal(free.length, normal.length);
-      free.forEach((o, i) => {
-        assert.equal(o.shipping_rate_data.fixed_amount.amount, 0);
-        assert.equal(o.shipping_rate_data.fixed_amount.currency, 'eur');
-        assert.deepEqual(o.shipping_rate_data.delivery_estimate, normal[i].shipping_rate_data.delivery_estimate);
-        assert.match(o.shipping_rate_data.display_name, /FREEPOSTAGE/);
-      });
-    }
-  });
-
-  test('no code leaves the normal rates untouched', () => {
-    assert.deepEqual(shippingOptionsWithCode('IE', null), shippingOptionsForCountry('IE'));
   });
 });
 

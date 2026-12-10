@@ -10,7 +10,6 @@ import { handleCosts } from './costs.js';
 import { handleAbandoned } from './abandoned.js';
 import { handlePromos } from './promos.js';
 import { handleShipping } from './shipping-api.js';
-import { handlePostageCode } from './postage-code-api.js';
 import { handleHint } from './hint.js';
 
 const methodNotAllowed = () =>
@@ -35,7 +34,6 @@ const routes = {
 // Endpoints that only read, and are therefore fetched with GET.
 const readRoutes = {
   '/api/shipping': handleShipping,
-  '/api/postage-code': handlePostageCode,
 };
 
 export default {

@@ -149,15 +149,28 @@ function homepagePicks(products, now = Date.now()) {
     .filter(p => p.featured === true && isListed(p))
     .slice(0, HOMEPAGE_SLOTS);
   const free = HOMEPAGE_SLOTS - pinned.length;
-  const pool = products
-    .filter(p => p.featured !== true && p.available !== false && isPubliclyLive(p))
+  if (free <= 0) return pinned;
+  const week = rotationWeek(now);
+  const weekOf = iso => { const t = Date.parse(iso); return isNaN(t) ? -Infinity : rotationWeek(t); };
+  // The rotation is laid out over the stock as it stood when the week began:
+  // a piece sold since Monday keeps its place in the order and is merely
+  // skipped, so a sale frees one slot and the other pieces stay put. Stock
+  // added or dropped mid-week joins from the next Monday.
+  const order = products
+    .filter(p => p.featured !== true
+      && weekOf(p.createdAt) < week
+      && !(p.dropAt && weekOf(p.dropAt) >= week)
+      && (p.available !== false || weekOf(p.soldAt) >= week))
     .sort((a, b) => rotationKey(a) - rotationKey(b)
       || String(a.id).localeCompare(String(b.id)));
-  if (free <= 0 || !pool.length) return pinned;
-  const n = pool.length;
-  const start = (((rotationWeek(now) * free) % n) + n) % n;
+  const n = order.length;
+  if (!n) return pinned;
+  const start = (((week * free) % n) + n) % n;
   const picks = [];
-  for (let i = 0; i < Math.min(free, n); i++) picks.push(pool[(start + i) % n]);
+  for (let i = 0; i < n && picks.length < free; i++) {
+    const p = order[(start + i) % n];
+    if (p.available !== false && isPubliclyLive(p)) picks.push(p);
+  }
   return pinned.concat(picks);
 }
 

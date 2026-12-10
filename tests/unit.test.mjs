@@ -134,6 +134,26 @@ describe('homepage featured rotation (homepagePicks)', () => {
       assert.ok(!picks.some(id => ['sold', 'held', 'later'].includes(id)), picks.join());
     }
   });
+  test('a sale mid-week replaces only the piece that sold', () => {
+    const wednesday = monday + 2 * 24 * HOUR;
+    const before = API.homepagePicks(stock, wednesday);
+    const after = API.homepagePicks(stock.map(p => p.id === before[0].id
+      ? { ...p, available: false, soldAt: new Date(wednesday).toISOString() } : p), wednesday);
+    assert.deepEqual(ids(after).slice(0, 2), ids(before).slice(1));
+    assert.ok(!ids(after).includes(before[0].id));
+    assert.equal(after.length, 3);
+  });
+  test('reserving a piece mid-week replaces only that piece', () => {
+    const before = API.homepagePicks(stock, monday);
+    const after = API.homepagePicks(stock.map(p => p.id === before[1].id ? { ...p, reserved: true } : p), monday);
+    assert.deepEqual([ids(after)[0], ids(after)[1]], [before[0].id, before[2].id]);
+  });
+  test('stock added mid-week waits for Monday and moves nothing', () => {
+    const wednesday = monday + 2 * 24 * HOUR;
+    const before = ids(API.homepagePicks(stock, wednesday));
+    const added = [...stock, ...['n1', 'n2', 'n3'].map(id => ({ id, createdAt: new Date(wednesday).toISOString() }))];
+    assert.deepEqual(ids(API.homepagePicks(added, wednesday)), before);
+  });
   test('pinned pieces come first and the rotation fills the rest', () => {
     const pinned = { id: 'launch', featured: true };
     const picks = API.homepagePicks([...stock, pinned], monday);

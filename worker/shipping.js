@@ -124,3 +124,48 @@ export function shippingTable() {
     countries: ALLOWED_COUNTRIES.map((code) => [code, zoneForCountry(code)]),
   };
 }
+
+// ---- Free postage codes ---------------------------------------------------
+//
+// Stripe's promotion codes only ever discount the line items, never the
+// postage, so a "free postage" code can't be a Stripe coupon. Instead the
+// shopper enters it in the cart, the Worker checks it here, and the session is
+// created with the same rate at €0. Stripe shows "Free" and never sees a code.
+//
+// The codes live in the FREE_POSTAGE_CODES secret (comma-separated) in the
+// Cloudflare dashboard, not in this public repo, so a code can be added,
+// changed or switched off there without a deploy. Matching ignores case and
+// surrounding spaces, as Stripe's own codes do.
+
+/** The live free postage codes, upper-cased, from the Worker's env. */
+export function freePostageCodes(env) {
+  const raw = (env && env.FREE_POSTAGE_CODES) || '';
+  return String(raw)
+    .split(',')
+    .map((c) => c.trim().toUpperCase())
+    .filter((c) => /^[A-Z0-9_-]{3,32}$/.test(c));
+}
+
+/** The code, normalised, if it is a live free postage code; otherwise null. */
+export function validPostageCode(code, env) {
+  if (typeof code !== 'string') return null;
+  const upper = code.trim().toUpperCase();
+  return upper && freePostageCodes(env).includes(upper) ? upper : null;
+}
+
+/**
+ * The rates to offer, with postage waived when `freeCode` is a valid code.
+ * The rate keeps its zone's name and delivery estimate so the shopper still
+ * sees how the parcel is travelling; only the amount becomes 0.
+ */
+export function shippingOptionsWithCode(country, freeCode) {
+  const options = shippingOptionsForCountry(country);
+  if (!freeCode) return options;
+  return options.map((o) => ({
+    shipping_rate_data: {
+      ...o.shipping_rate_data,
+      fixed_amount: { ...o.shipping_rate_data.fixed_amount, amount: 0 },
+      display_name: `${o.shipping_rate_data.display_name} (free with ${freeCode})`,
+    },
+  }));
+}

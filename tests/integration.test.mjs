@@ -12,7 +12,7 @@ import http from 'node:http';
 import { readFileSync, existsSync } from 'node:fs';
 import path from 'node:path';
 import { catalogue, loadProductsApi, SRC } from './helpers.mjs';
-import { SHIPPING_ZONES, shippingTable } from '../worker/shipping.js';
+import { SHIPPING_ZONES, shippingTable, validPostageCode } from '../worker/shipping.js';
 
 const PORT = 8123;
 const BASE = `http://localhost:${PORT}`;
@@ -57,6 +57,13 @@ before(async () => {
       // "detected" stands in for Cloudflare's country header.
       if (p === '/api/shipping') {
         return res.end(JSON.stringify({ ...shippingTable(), detected: 'IE' }));
+      }
+      // Free postage codes are checked by the real function, against a
+      // stand-in for the FREE_POSTAGE_CODES secret.
+      if (p === '/api/postage-code') {
+        const code = new URL(req.url, 'http://x').searchParams.get('code');
+        const valid = validPostageCode(code, { FREE_POSTAGE_CODES: 'TESTPOST' });
+        return res.end(JSON.stringify({ valid: Boolean(valid), code: valid }));
       }
       return res.end('{}');
     }
@@ -388,6 +395,54 @@ describe('postage in the cart', () => {
     // Sorted by name, which is the only order a shopper can scan.
     const names = options.map(o => o.name);
     assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b)), 'the list is not alphabetical');
+    await page.close();
+  });
+
+  test('a free postage code zeroes the postage and is sent to checkout', { skip: skip() }, async () => {
+    const piece = listed.find(p => !API.isScheduled(p));
+    const page = await cartWith(piece);
+    await page.evaluate(() => sessionStorage.removeItem('rg_postage_code'));
+
+    // A wrong code says so and leaves the Irish rate alone.
+    await page.fill('#postage-code', 'NOPE');
+    await page.click('#postage-code-apply');
+    await page.waitForTimeout(300);
+    assert.match(await page.textContent('#postage-code-status'), /isn’t valid/);
+    assert.equal(await page.textContent('#cart-postage'), '€10');
+    assert.equal(await page.evaluate(() => window.getPostageCode()), null);
+
+    // Case doesn't matter, as with Stripe's own codes.
+    await page.fill('#postage-code', 'testpost');
+    await page.click('#postage-code-apply');
+    await page.waitForTimeout(300);
+    assert.equal(await page.textContent('#cart-postage'), 'Free');
+    assert.match(await page.textContent('#postage-code-status'), /TESTPOST applied/);
+
+    // Still free for the rest of the world, and the total is the bag alone.
+    await page.selectOption('#ship-country', 'US');
+    await page.waitForTimeout(250);
+    assert.equal(await page.textContent('#cart-postage'), 'Free');
+    assert.equal(await page.textContent('#cart-total'), await page.textContent('#cart-subtotal'));
+
+    let sent = null;
+    await page.route('**/api/create-checkout-session', route => {
+      sent = JSON.parse(route.request().postData() || '{}');
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ url: BASE + '/pages/cart.html' }) });
+    });
+    await page.click('#checkout-button');
+    await page.waitForTimeout(500);
+    assert.equal(sent && sent.postageCode, 'TESTPOST', 'checkout was not given the code');
+    await page.close();
+  });
+
+  test('a shared cart link applies the postage code', { skip: skip() }, async () => {
+    const page = await visit('/pages/cart.html?postage=TestPost');
+    await page.evaluate(items => localStorage.setItem('robyn_gold_cart', JSON.stringify(items)),
+      bag(listed.find(p => !API.isScheduled(p))));
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(900);
+    assert.equal(await page.textContent('#cart-postage'), 'Free');
+    assert.equal(await page.inputValue('#postage-code'), 'TESTPOST');
     await page.close();
   });
 

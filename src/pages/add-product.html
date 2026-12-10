@@ -519,7 +519,7 @@
               </label>
               <label class="toggle-field">
                 <input type="checkbox" id="f-featured" />
-                Featured on homepage
+                Pin to homepage
               </label>
               <label class="toggle-field">
                 <input type="checkbox" id="f-keepsake" />
@@ -778,7 +778,9 @@
       ensureToken().catch(() => {/* gate is shown by ensureToken on failure */});
     }
 
-    // ── Featured cap (homepage shows max 3 featured rings) ────────
+    // ── Homepage pins (3 slots; any not pinned rotate weekly) ─────
+    // `featured: true` pins a piece to the homepage. Slots left unpinned are
+    // filled each week by homepagePicks() in js/products.js.
     const FEATURED_MAX = 3;
     let featuredIds = new Set();        // ids of currently-featured products, from last fetch
     let featuredStateLoaded = false;
@@ -799,6 +801,12 @@
       applyFeaturedCap(currentEditProduct?.id || null);
     }
 
+    function pinNote(count) {
+      const free = FEATURED_MAX - count;
+      if (free <= 0) return `${count}/${FEATURED_MAX} homepage slots pinned. Nothing rotates until one is unpinned.`;
+      return `${count}/${FEATURED_MAX} homepage slots pinned. The other ${free === 1 ? 'one changes' : free + ' change'} every Monday, chosen from the pieces for sale.`;
+    }
+
     function updateFeaturedState(products) {
       featuredIds = new Set(products.filter(p => p.featured === true).map(p => p.id));
     }
@@ -817,7 +825,7 @@
         cb.checked = false;
         cb.disabled = true;
         note.className = 'featured-note ok';
-        note.textContent = 'Sold pieces come off the homepage, so Featured is switched off.';
+        note.textContent = 'Sold pieces come off the homepage, so the pin is switched off.';
         return;
       }
       const isThisFeatured = currentId && featuredIds.has(currentId);
@@ -827,11 +835,11 @@
         cb.checked = false;
         cb.disabled = true;
         note.className = 'featured-note full';
-        note.textContent = `★ Homepage is full (${count}/${FEATURED_MAX}). Un-feature another piece first to feature this one.`;
+        note.textContent = `★ All ${FEATURED_MAX} homepage slots are pinned. Unpin another piece first to pin this one.`;
       } else {
         cb.disabled = false;
         note.className = 'featured-note ok';
-        note.textContent = `${count}/${FEATURED_MAX} pieces featured on the homepage.`;
+        note.textContent = pinNote(count);
       }
     }
 
@@ -968,7 +976,7 @@
       const base = new Set(featuredIds);
       if (cb.checked) base.add(id); else base.delete(id);
       note.className = 'featured-note ok';
-      note.textContent = `${base.size}/${FEATURED_MAX} pieces featured on the homepage.`;
+      note.textContent = pinNote(base.size);
     });
 
     // ── Mode switching ────────────────────────────────────────────
@@ -1742,7 +1750,7 @@
         applyFeaturedCap(currentEditProduct?.id || null);
 
         const countLabel = document.getElementById('featured-count-label');
-        if (countLabel) countLabel.textContent = `· ${featuredIds.size}/${FEATURED_MAX} featured`;
+        if (countLabel) countLabel.textContent = `· ${featuredIds.size}/${FEATURED_MAX} pinned`;
 
         // Still ahead of its drop — evaluated now, so the grouping below is
         // accurate every time the picker is opened.
@@ -1758,7 +1766,7 @@
           const dropsFuture = isScheduled(product);
           const badge = (held ? ' <span class="product-pick-drop-badge">◷ Reserved</span>' : '')
             + (dropsFuture ? ' <span class="product-pick-drop-badge">◷ Drop</span>' : '')
-            + (product.featured === true ? ' <span class="product-pick-featured-badge">★ Featured</span>' : '')
+            + (product.featured === true ? ' <span class="product-pick-featured-badge">★ Pinned</span>' : '')
             + (product.keepsake === true ? ' <span class="product-pick-featured-badge">✦ Keepsake</span>' : '');
           const dropNote = dropsFuture
             ? ' · Drops ' + new Date(product.dropAt).toLocaleString('en-GB', { timeZone: 'Europe/Dublin', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
@@ -1808,7 +1816,7 @@
         if (featured.length) {
           const lbl = document.createElement('p');
           lbl.className = 'pick-group-label';
-          lbl.textContent = `On the homepage (${featured.length}/${FEATURED_MAX})`;
+          lbl.textContent = `Pinned to the homepage (${featured.length}/${FEATURED_MAX})`;
           list.appendChild(lbl);
           featured.forEach(p => list.appendChild(makeItem(p)));
         }
@@ -1886,7 +1894,7 @@
         itemEl.remove();
         featuredIds.delete(product.id);
         const countLabel = document.getElementById('featured-count-label');
-        if (countLabel) countLabel.textContent = `· ${featuredIds.size}/${FEATURED_MAX} featured`;
+        if (countLabel) countLabel.textContent = `· ${featuredIds.size}/${FEATURED_MAX} pinned`;
         if (currentEditProduct?.id === product.id) clearForm();
         else applyFeaturedCap(currentEditProduct?.id || null);
       } catch (err) {

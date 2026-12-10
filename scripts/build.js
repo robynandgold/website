@@ -119,6 +119,48 @@ function isListed(product) {
   return true;
 }
 
+// The homepage's three featured slots: pinned pieces (featured: true) first,
+// then a weekly rotation through what can be bought now. Mirrors
+// homepagePicks() in src/js/products.js, so the pre-rendered grid is the one
+// shoppers see that week. The convert-videos Action reruns this every Monday.
+const HOMEPAGE_SLOTS = 3;
+
+function rotationWeek(now = Date.now()) {
+  const ymd = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Dublin', year: 'numeric', month: '2-digit', day: '2-digit'
+  }).format(new Date(now));
+  const [y, m, d] = ymd.split('-').map(Number);
+  const day = Math.floor(Date.UTC(y, m - 1, d) / 864e5);
+  return Math.floor((day - 4) / 7);
+}
+
+function rotationKey(product) {
+  const id = String(product.id || product.slug || '');
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h;
+}
+
+function homepagePicks(products, now = Date.now()) {
+  const pinned = products
+    .filter(p => p.featured === true && isListed(p))
+    .slice(0, HOMEPAGE_SLOTS);
+  const free = HOMEPAGE_SLOTS - pinned.length;
+  const pool = products
+    .filter(p => p.featured !== true && p.available !== false && isPubliclyLive(p))
+    .sort((a, b) => rotationKey(a) - rotationKey(b)
+      || String(a.id).localeCompare(String(b.id)));
+  if (free <= 0 || !pool.length) return pinned;
+  const n = pool.length;
+  const start = (((rotationWeek(now) * free) % n) + n) % n;
+  const picks = [];
+  for (let i = 0; i < Math.min(free, n); i++) picks.push(pool[(start + i) % n]);
+  return pinned.concat(picks);
+}
+
 // "25 Sept" in Irish time, matching dropLabel() in src/js/products.js.
 function dropLabel(product) {
   const t = Date.parse(product && product.dropAt);
@@ -760,7 +802,7 @@ function injectPages(products) {
   const sold = products
     .filter(p => p.slug && p.available === false)
     .sort((a, b) => new Date(b.soldAt || b.createdAt || 0) - new Date(a.soldAt || a.createdAt || 0));
-  const featured = live.filter(p => p.featured).slice(0, 3);
+  const featured = homepagePicks(products.filter(p => p.slug));
   // Dearest first, matching the order the page's own JS sorts them into.
   // Newest first by date added; must match the page's own sort in
   // keepsake-collection.html so the grid doesn't reorder on load.
@@ -832,4 +874,5 @@ module.exports = {
   isPubliclyLive, isScheduled, isListed, isSitemapEligible,
   dropLabel, metaDescription, deriveMaterial, ukSize, relatedTo,
   skuFor, SKU_MAX, SHIPPING_ZONES_SEO, setHidden, isReserved,
+  homepagePicks, rotationWeek,
 };

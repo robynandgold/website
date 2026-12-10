@@ -97,6 +97,75 @@ describe('the build mirrors the browser', () => {
   });
 });
 
+describe('homepage featured rotation (homepagePicks)', () => {
+  const WEEK = 7 * 24 * HOUR;
+  // Monday 30 Nov 2026, 00:30 Irish time (GMT in winter).
+  const monday = Date.parse('2026-11-30T00:30:00Z');
+  const stock = Array.from({ length: 10 }, (_, i) => ({ id: `piece-${i}`, slug: `piece-${i}`, price: 100 }));
+  const ids = list => list.map(p => p.id);
+
+  test('fills three slots from the stock when nothing is pinned', () => {
+    assert.equal(API.homepagePicks(stock, monday).length, 3);
+  });
+  test('is the same all week and changes the next Monday', () => {
+    const start = ids(API.homepagePicks(stock, monday));
+    assert.deepEqual(ids(API.homepagePicks(stock, monday + 6 * 24 * HOUR)), start);
+    assert.notDeepEqual(ids(API.homepagePicks(stock, monday + WEEK)), start);
+  });
+  test('turns over at midnight Irish time, including in summer time', () => {
+    // Monday 6 Jul 2026 00:30 IST is still Sunday 23:30 UTC.
+    const sundayUtc = Date.parse('2026-07-05T23:30:00Z');
+    const lastWeek = ids(API.homepagePicks(stock, sundayUtc - 2 * HOUR));
+    assert.notDeepEqual(ids(API.homepagePicks(stock, sundayUtc)), lastWeek);
+    assert.equal(API.rotationWeek(sundayUtc), API.rotationWeek(sundayUtc + 3 * 24 * HOUR));
+  });
+  test('gives every piece its turn', () => {
+    const seen = new Set();
+    for (let w = 0; w < Math.ceil(stock.length / 3); w++) {
+      ids(API.homepagePicks(stock, monday + w * WEEK)).forEach(id => seen.add(id));
+    }
+    assert.equal(seen.size, stock.length);
+  });
+  test('never rotates in a sold, reserved or not-yet-dropped piece', () => {
+    const blocked = [
+      { id: 'sold', available: false },
+      { id: 'held', reserved: true },
+      { id: 'later', dropAt: future(HOUR) },
+    ];
+    for (let w = 0; w < 20; w++) {
+      const picks = ids(API.homepagePicks([...blocked, ...stock.slice(0, 4)], monday + w * WEEK));
+      assert.ok(!picks.some(id => ['sold', 'held', 'later'].includes(id)), picks.join());
+    }
+  });
+  test('pinned pieces come first and the rotation fills the rest', () => {
+    const pinned = { id: 'launch', featured: true };
+    const picks = API.homepagePicks([...stock, pinned], monday);
+    assert.equal(picks[0].id, 'launch');
+    assert.equal(picks.length, 3);
+    assert.equal(new Set(ids(picks)).size, 3, 'a piece appeared twice');
+  });
+  test('three pins switch the rotation off', () => {
+    const pins = ['a', 'b', 'c', 'd'].map(id => ({ id, featured: true }));
+    assert.deepEqual(ids(API.homepagePicks([...stock, ...pins], monday)), ['a', 'b', 'c']);
+  });
+  test('a pinned drop can be teased, but a sold pin is dropped', () => {
+    const picks = ids(API.homepagePicks([
+      { id: 'teaser', featured: true, dropAt: future(HOUR) },
+      { id: 'gone', featured: true, available: false },
+      ...stock,
+    ], monday));
+    assert.equal(picks[0], 'teaser');
+    assert.ok(!picks.includes('gone'));
+  });
+  test('the build pre-renders the same picks as the browser', () => {
+    for (let w = 0; w < 12; w++) {
+      const at = monday + w * WEEK;
+      assert.deepEqual(ids(BUILD.homepagePicks(products, at)), ids(API.homepagePicks(products, at)));
+      assert.equal(BUILD.rotationWeek(at), API.rotationWeek(at));
+    }
+  });
+});
+
 describe('sale pricing: the till agrees with the shelf', () => {
   for (const { label, sale, price, expect } of priceCases(Date.now())) {
     test(label, () => {

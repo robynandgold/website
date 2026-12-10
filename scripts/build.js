@@ -499,7 +499,7 @@ ${hintMarkup()}`;
           ${buyBlock}
           <div class="product-detail-copy" style="margin-top: 1.8rem;">${escapeHtml(product.description || '')}</div>
           <p class="product-detail-vintage-note" style="margin-top: 1.4rem; font-size: 0.8rem; line-height: 1.6; color: var(--muted);">
-            This is a vintage or antique piece. Gentle signs of age and wear form part of its unique character.
+            This is a preloved, vintage or antique piece. Gentle signs of age and wear form part of its unique character.
             Vintage and antique jewellery cannot be guaranteed against future wear, accidental damage or changes
             that may occur through everyday use. Please refer to our
             <a href="/pages/terms.html" style="color: var(--ink);">Terms</a> for further information.
@@ -804,7 +804,10 @@ function injectPages(products) {
     .sort((a, b) => new Date(b.soldAt || b.createdAt || 0) - new Date(a.soldAt || a.createdAt || 0));
   const featured = homepagePicks(products.filter(p => p.slug));
   // Dearest first, matching the order the page's own JS sorts them into.
-  const keepsakes = live.filter(p => p.keepsake === true).sort((a, b) => b.price - a.price);
+  // Newest first by date added; must match the page's own sort in
+  // keepsake-collection.html so the grid doesn't reorder on load.
+  const added = p => p.createdAt ? Date.parse(p.createdAt) : -Infinity;
+  const keepsakes = live.filter(p => p.keepsake === true).sort((a, b) => added(b) - added(a));
 
   writeRegion(INJECT_PAGES.shop, 'shop-grid', gridMarkup(live, 'product/') + '\n          ');
   writeRegion(

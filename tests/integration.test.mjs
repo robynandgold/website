@@ -671,6 +671,23 @@ describe('the keepsake collection', () => {
       `${keepsakes.length} keepsakes listed but grid shown = ${grid}`);
     await page.close();
   });
+
+  test('lists the newest keepsake first, before and after the page script runs', { skip: skip() }, async () => {
+    const added = p => p.createdAt ? Date.parse(p.createdAt) : -Infinity;
+    const expected = listed.filter(API.isKeepsake)
+      .sort((a, b) => added(b) - added(a))
+      .map(p => `product/${p.slug}.html`);
+    const hrefs = sel => [...new Set([...sel.matchAll(/href="(product\/[^"]+\.html)"/g)].map(m => m[1]))];
+    // Pre-rendered markup, as a crawler without JavaScript sees it.
+    const raw = await (await fetch(`${BASE}/pages/keepsake-collection.html`)).text();
+    const region = raw.split('<!-- BUILD:keepsake-grid -->')[1].split('<!-- /BUILD:keepsake-grid -->')[0];
+    assert.deepEqual(hrefs(region), expected, 'pre-rendered grid is not newest first');
+    const page = await visit('/pages/keepsake-collection.html');
+    await page.waitForFunction(() => document.querySelectorAll('#keepsake-list .product-card').length > 0);
+    const live = await page.$$eval('#keepsake-list .product-card-link-wrap', els => els.map(a => a.getAttribute('href')));
+    assert.deepEqual(live, expected, 'rendered grid is not newest first');
+    await page.close();
+  });
 });
 
 describe('navigation is consistent', () => {

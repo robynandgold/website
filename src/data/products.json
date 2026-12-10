@@ -2450,7 +2450,7 @@
     "featured": false,
     "keepsake": false,
     "category": "rings",
-    "available": true,
+    "available": false,
     "reserved": false,
     "dropAt": "",
     "previewDrop": true,
@@ -2463,6 +2463,7 @@
     ],
     "videos": [
       "/images/products/IMG_4210.mp4"
-    ]
+    ],
+    "soldAt": "2026-12-10T20:39:35.885Z"
   }
 ]

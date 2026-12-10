@@ -2438,5 +2438,31 @@
     "videos": [
       "/images/products/IMG_4207.mp4"
     ]
+  },
+  {
+    "id": "9ct-yellow-gold-etruscan-style-diamond-and-gemstone-band-qlgvr",
+    "name": "9ct Yellow Gold Etruscan-style Diamond and Gemstone Band",
+    "slug": "9ct-yellow-gold-etruscan-style-diamond-and-gemstone-band-qlgvr",
+    "description": "A heavy, wide 9ct yellow gold band with a violet amethyst at its centre, flanked by diamonds in raised square settings. A deep blue sapphire and a wine-red garnet complete the line-up. The oval gemstones sit in scalloped gold surrounds, and fine beaded borders run along both edges of the band. It has an old-world feel, with rich jewel tones and little flashes of diamond sparkle. Amazing finger presence, such a wonderful piece. \n\n6.6g",
+    "size": "UK T · US 9.75",
+    "price": 825,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": false,
+    "category": "rings",
+    "available": true,
+    "reserved": false,
+    "dropAt": "",
+    "previewDrop": true,
+    "createdAt": "2026-12-10T17:10:18.704Z",
+    "images": [
+      "/images/products/IMG_4213.jpeg",
+      "/images/products/IMG_4215.jpeg",
+      "/images/products/IMG_4211.jpeg",
+      "/images/products/IMG_4212.jpeg"
+    ],
+    "videos": [
+      "/images/products/IMG_4210.mp4"
+    ]
   }
 ]

@@ -2412,5 +2412,31 @@
     "videos": [
       "/images/products/IMG_3930.mp4"
     ]
+  },
+  {
+    "id": "9ct-yellow-gold-grey-diamond-garland-xwodb",
+    "name": "9ct Yellow Gold Grey Diamond Garland",
+    "slug": "9ct-yellow-gold-grey-diamond-garland-xwodb",
+    "description": "Claw-set grey diamonds sweep across the finger in a staggered garland. The stones range from pale silver to smoky grey, with bright flashes as they catch the light. A slim yellow band brings warmth to the cool tones of the diamonds. Such a striking piece! \n\n3.3g",
+    "size": "UK J · US 4.75",
+    "price": 497,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": false,
+    "category": "rings",
+    "available": true,
+    "reserved": false,
+    "dropAt": "",
+    "previewDrop": true,
+    "createdAt": "2026-12-10T16:46:00.975Z",
+    "images": [
+      "/images/products/IMG_4216.jpeg",
+      "/images/products/IMG_4218.jpeg",
+      "/images/products/IMG_4217.jpeg",
+      "/images/products/IMG_4221.jpeg"
+    ],
+    "videos": [
+      "/images/products/IMG_4207.mp4"
+    ]
   }
 ]

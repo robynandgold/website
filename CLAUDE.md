@@ -243,9 +243,9 @@ cross-checks the paid rate against the real delivery country afterwards and
 emails the shop on a shortfall.
 
 Stripe promotion codes (the admin page's codes, typed on Stripe's page) only
-ever discount line items, never postage. A "free postage" code is therefore a
-fixed amount off the items, created in Stripe; a cart-side postage code field
-was built and removed (PR 136) because the shop wants codes typed at Stripe.
+ever discount line items, never postage. A cart-side free postage code was
+built and then removed at the owner's request (PR 136 and its revert): the
+shop doesn't want a code field on the site.
 
 The rates are also written out as prose on the FAQ and Terms pages; a unit test
 fails if those stop matching `SHIPPING_ZONES`, so change both or neither.

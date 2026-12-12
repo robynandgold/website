@@ -2465,5 +2465,27 @@
       "/images/products/IMG_4210.mp4"
     ],
     "soldAt": "2026-12-10T20:39:35.885Z"
+  },
+  {
+    "id": "9ct-yellow-gold-twist-hinge-bangle-s83kx",
+    "name": "9ct Yellow Gold Twist Hinge Bangle",
+    "slug": "9ct-yellow-gold-twist-hinge-bangle-s83kx",
+    "description": "A beautiful twist of bright 9ct yellow gold with a hinge closure and clasp. Stamped 375 for 9ct gold. 17.5cm \n\n4.2g",
+    "size": "",
+    "price": 425,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": false,
+    "category": "bracelets",
+    "available": false,
+    "reserved": false,
+    "dropAt": "",
+    "previewDrop": true,
+    "createdAt": "2026-12-12T14:43:36.604Z",
+    "images": [],
+    "videos": [
+      "/images/products/IMG_4297.mp4"
+    ],
+    "soldAt": "2026-12-12T14:43:37.098Z"
   }
 ]

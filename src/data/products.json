@@ -2616,5 +2616,31 @@
     "videos": [
       "/images/products/IMG_4343.mp4"
     ]
+  },
+  {
+    "id": "18ct-yellow-gold-diamond-gypsy-ring-ctyrc",
+    "name": "18ct Yellow Gold Diamond Gypsy Ring",
+    "slug": "18ct-yellow-gold-diamond-gypsy-ring-ctyrc",
+    "description": "A round diamond sits at the heart of a deeply cut star on the softly rounded face of this 18ct yellow gold signet. The points of the star catch the light as the ring turns, and the smooth gold around it has a mirror-like finish. Broad, tapering shoulders give the ring its classic signet shape. Some minor wear to the back of the shank commensurate with age.\n\n3.8g",
+    "size": "UK O · US 7.25",
+    "price": 785,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": false,
+    "category": "rings",
+    "available": true,
+    "reserved": false,
+    "dropAt": "2026-12-14T19:30:00.000Z",
+    "previewDrop": true,
+    "createdAt": "2026-12-13T16:34:35.113Z",
+    "images": [
+      "/images/products/IMG_4359.jpeg",
+      "/images/products/IMG_4362.jpeg",
+      "/images/products/IMG_4360.jpeg",
+      "/images/products/IMG_4361.jpeg"
+    ],
+    "videos": [
+      "/images/products/IMG_4335.mp4"
+    ]
   }
 ]

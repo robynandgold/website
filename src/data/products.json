@@ -2642,5 +2642,31 @@
     "videos": [
       "/images/products/IMG_4335.mp4"
     ]
+  },
+  {
+    "id": "9ct-yellow-gold-starry-band-isu5x",
+    "name": "9ct Yellow Gold Starry Band",
+    "slug": "9ct-yellow-gold-starry-band-isu5x",
+    "description": "Starbursts of varying sizes are cut into the polished surface of this 9ct yellow gold band. Fine rays and broader facets catch the light at different angles, so different stars come into view as you turn your hand. The wide band gives each burst room to stand out against the smooth gold.\n\nCan be sized up or down, just to be aware that this might cause a minor interference with the star pattern. \n\n3.2g",
+    "size": "UK W½ · US 11.5",
+    "price": 400,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": false,
+    "category": "rings",
+    "available": true,
+    "reserved": false,
+    "dropAt": "2026-12-14T19:30:00.000Z",
+    "previewDrop": true,
+    "createdAt": "2026-12-13T16:38:35.269Z",
+    "images": [
+      "/images/products/IMG_4402.jpeg",
+      "/images/products/IMG_4401.jpeg",
+      "/images/products/IMG_4403.jpeg",
+      "/images/products/IMG_4404.jpeg"
+    ],
+    "videos": [
+      "/images/products/IMG_4339.mp4"
+    ]
   }
 ]

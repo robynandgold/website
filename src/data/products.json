@@ -2722,5 +2722,31 @@
     "videos": [
       "/images/products/IMG_4342.mp4"
     ]
+  },
+  {
+    "id": "9ct-yellow-gold-nine-diamond-signet-al3ih",
+    "name": "9ct Yellow Gold Nine Diamond Signet",
+    "slug": "9ct-yellow-gold-nine-diamond-signet-al3ih",
+    "description": "A close cluster of round diamonds fills the softly squared face of this 9ct yellow gold ring. The bright diamond setting meets wide, polished shoulders that curve into the band. Rounded corners soften the outline, while the broad face gives the ring the presence of a signet. Such a one of a kind piece with huge visual impact!\n\n3.7g",
+    "size": "UK L · US 5.75",
+    "price": 585,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": false,
+    "category": "rings",
+    "available": true,
+    "reserved": false,
+    "dropAt": "2026-12-14T19:30:00.000Z",
+    "previewDrop": true,
+    "createdAt": "2026-12-13T17:24:21.358Z",
+    "images": [
+      "/images/products/IMG_4378.jpeg",
+      "/images/products/IMG_4377.jpeg",
+      "/images/products/IMG_4376.jpeg",
+      "/images/products/IMG_4375.jpeg"
+    ],
+    "videos": [
+      "/images/products/IMG_4337.mp4"
+    ]
   }
 ]

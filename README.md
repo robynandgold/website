@@ -143,6 +143,10 @@ everything that can be bought now, so every piece gets its turn and a sold,
 reserved or not-yet-dropped piece is never rotated in. The choice is the same
 on every page load that week.
 
+If a homepage piece sells or is reserved mid-week, only its slot changes: the
+next piece in the rotation steps in and the other two stay. New stock joins the
+rotation from the following Monday.
+
 To override it for a launch or a gifting date, tick **Pin to homepage** on the
 admin page (`"featured": true`). Pinned pieces take the first slots and the
 rotation fills whatever is left; pin three and the rotation pauses until one

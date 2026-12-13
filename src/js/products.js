@@ -212,7 +212,8 @@ async function getAllProducts() {
 // bought now (not sold, reserved or awaiting a drop), so the homepage changes
 // every Monday at midnight Irish time and stays the same on every load in
 // between. Every piece gets its turn: each week takes the next few from a
-// fixed shuffle of the stock, then wraps round.
+// fixed shuffle of the stock, then wraps round. A sale mid-week replaces only
+// the piece that sold.
 //
 // Mirrored in scripts/build.js, which pre-renders the same picks for crawlers
 // and is rerun weekly by the convert-videos Action. Keep the two in step.
@@ -245,15 +246,28 @@ function homepagePicks(products, now = Date.now()) {
     .filter(p => p.featured === true && isListed(p))
     .slice(0, HOMEPAGE_SLOTS);
   const free = HOMEPAGE_SLOTS - pinned.length;
-  const pool = products
-    .filter(p => p.featured !== true && isPubliclyLive(p))
+  if (free <= 0) return pinned;
+  const week = rotationWeek(now);
+  const weekOf = iso => { const t = Date.parse(iso); return isNaN(t) ? -Infinity : rotationWeek(t); };
+  // The rotation is laid out over the stock as it stood when the week began:
+  // a piece sold since Monday keeps its place in the order and is merely
+  // skipped, so a sale frees one slot and the other pieces stay put. Stock
+  // added or dropped mid-week joins from the next Monday.
+  const order = products
+    .filter(p => p.featured !== true
+      && weekOf(p.createdAt) < week
+      && !(p.dropAt && weekOf(p.dropAt) >= week)
+      && (p.available !== false || weekOf(p.soldAt) >= week))
     .sort((a, b) => rotationKey(a) - rotationKey(b)
       || String(a.id).localeCompare(String(b.id)));
-  if (free <= 0 || !pool.length) return pinned;
-  const n = pool.length;
-  const start = (((rotationWeek(now) * free) % n) + n) % n;
+  const n = order.length;
+  if (!n) return pinned;
+  const start = (((week * free) % n) + n) % n;
   const picks = [];
-  for (let i = 0; i < Math.min(free, n); i++) picks.push(pool[(start + i) % n]);
+  for (let i = 0; i < n && picks.length < free; i++) {
+    const p = order[(start + i) % n];
+    if (p.available !== false && isPubliclyLive(p)) picks.push(p);
+  }
   return pinned.concat(picks);
 }
 

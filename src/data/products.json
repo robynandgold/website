@@ -2748,5 +2748,31 @@
     "videos": [
       "/images/products/IMG_4337.mp4"
     ]
+  },
+  {
+    "id": "18ct-yellow-gold-channel-set-diamond-half-eternity-tvdu1",
+    "name": "18ct Yellow Gold Channel-set Diamond Half Eternity",
+    "slug": "18ct-yellow-gold-channel-set-diamond-half-eternity-tvdu1",
+    "description": "Round diamonds sit side by side in a slim channel across the front of this 18ct yellow gold band. Smooth edges frame the stones, and the softly rounded ends of the channel narrow into the band. The low profile makes it an easy ring to stack, with a continuous line of sparkle across the finger.\n\n2g",
+    "size": "UK M · US 6.25",
+    "price": 580,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": false,
+    "category": "rings",
+    "available": true,
+    "reserved": false,
+    "dropAt": "2026-12-14T19:30:00.000Z",
+    "previewDrop": true,
+    "createdAt": "2026-12-13T18:38:46.465Z",
+    "images": [
+      "/images/products/IMG_4385.jpeg",
+      "/images/products/IMG_4387.jpeg",
+      "/images/products/IMG_4388.jpeg",
+      "/images/products/IMG_4386.jpeg"
+    ],
+    "videos": [
+      "/images/products/IMG_4340.mp4"
+    ]
   }
 ]

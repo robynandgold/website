@@ -74,10 +74,12 @@
     // the wrong thing to show; its own panel is already on the page.
     if (currentProduct && currentProduct.reserved === true && currentProduct.available !== false) return true;
     if (!isScheduled(currentProduct)) return false;
-    // Nothing to hint at until it drops (early access included): /api/hint
-    // refuses a piece that isn't on sale to everyone yet.
-    const hint = document.getElementById('product-hint');
-    if (hint) hint.remove();
+    // A previewed piece keeps its hint (the email says when it drops); one
+    // held back with previewDrop: false isn't on show, and /api/hint refuses it.
+    if (currentProduct.previewDrop === false) {
+      const hint = document.getElementById('product-hint');
+      if (hint) hint.remove();
+    }
     if (hasEarlyAccess) { markEarlyAccess(); return false; }
     const label = `Available ${formatDropTime(currentProduct.dropAt)}`;
 

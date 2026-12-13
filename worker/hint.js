@@ -10,7 +10,8 @@
 //   - the names are limited to letters, spaces, apostrophes and hyphens, and
 //     the note is short and refused if it carries a link, an email address or
 //     a phone number, so the only link in the email is ours;
-//   - the piece must be on sale right now (not sold, reserved or pre-drop);
+//   - the piece must be on sale right now, or shown ahead of its drop (not
+//     sold, reserved, or held back with previewDrop: false);
 //   - sends are rate limited per sender and per recipient in D1, and the
 //     endpoint fails closed when the database isn't there to count them.
 // Only SHA-256 hashes of the IP and the recipient's address are kept, and only
@@ -84,14 +85,29 @@ export function cleanMessage(raw) {
   return { value: s };
 }
 
-/** Whether a piece can be hinted at: listed, unsold, unreserved and dropped. */
+/** The drop instant of a piece that hasn't dropped yet, or null. */
+export function upcomingDrop(product, now = Date.now()) {
+  if (!product || !product.dropAt) return null;
+  const t = Date.parse(product.dropAt);
+  return !isNaN(t) && t > now ? t : null;
+}
+
+/**
+ * Whether a piece can be hinted at: unsold, unreserved, and either on sale or
+ * previewed ahead of its drop. A piece held back with previewDrop: false is
+ * not on show yet, so there is nothing to point anyone at.
+ */
 export function hintable(product, now = Date.now()) {
   if (!product || product.available === false || product.reserved === true) return false;
-  if (product.dropAt) {
-    const t = Date.parse(product.dropAt);
-    if (!isNaN(t) && t > now) return false;
-  }
+  if (upcomingDrop(product, now) && product.previewDrop === false) return false;
   return true;
+}
+
+function formatDrop(t) {
+  return new Date(t).toLocaleString('en-GB', {
+    timeZone: 'Europe/Dublin', weekday: 'short', day: 'numeric', month: 'long',
+    hour: '2-digit', minute: '2-digit',
+  }) + ' Irish time';
 }
 
 /** Check a request body. Returns { value } or { error }. */
@@ -140,6 +156,7 @@ export function hintEmailHtml({ fromName, toName, message = '', product, sale, n
     : formatPrice(full, product.currency);
   const meta = [product.size ? `Size ${escapeHtml(product.size)}` : '', priceLine]
     .filter(Boolean).join(' &middot; ');
+  const drop = upcomingDrop(product, now);
 
   return `
   <div style="font-family: Georgia, 'Times New Roman', serif; background:#faf7f2; padding:32px 16px;">
@@ -151,7 +168,8 @@ export function hintEmailHtml({ fromName, toName, message = '', product, sale, n
       <p style="font-size:14px; line-height:1.7; text-align:center; color:#8a8172; margin:0 0 22px;">Hi ${to}, someone has their eye on something.</p>
       ${photo ? `<p style="text-align:center; margin:0 0 14px;"><a href="${url}"><img src="${photo}" alt="${name}" width="220" style="width:220px; max-width:100%; height:auto; border-radius:8px; display:inline-block;" /></a></p>` : ''}
       <p style="font-size:16px; text-align:center; margin:0 0 4px;">${name}</p>
-      <p style="font-size:13px; text-align:center; color:#8a8172; margin:0 0 24px;">${meta}</p>
+      <p style="font-size:13px; text-align:center; color:#8a8172; margin:0 0 ${drop ? '6px' : '24px'};">${meta}</p>
+      ${drop ? `<p style="font-size:13px; text-align:center; color:#a2865a; margin:0 0 24px;">✦ Available from ${escapeHtml(formatDrop(drop))}</p>` : ''}
       <p style="font-size:15px; line-height:1.7; margin:0 0 12px;">
         ${from} has been browsing our vintage jewellery and fell for this piece. They asked us to
         pass the hint along to you, in case you were ever stuck for a gift idea.
@@ -161,7 +179,9 @@ export function hintEmailHtml({ fromName, toName, message = '', product, sale, n
         <p style="font-size:15px; line-height:1.7; font-style:italic; margin:0; white-space:pre-line;">${escapeHtml(message)}</p>
       </div>` : ''}
       <p style="font-size:15px; line-height:1.7; margin:0 0 24px;">
-        A gentle note: every piece we sell is one of a kind, so once it finds a home, it's gone.
+        ${drop
+          ? "A gentle note: this piece goes on sale at the time above, and every piece we sell is one of a kind, so once it finds a home, it's gone."
+          : "A gentle note: every piece we sell is one of a kind, so once it finds a home, it's gone."}
       </p>
       <p style="text-align:center; margin:0 0 24px;">
         <a href="${url}" style="display:inline-block; background:#3d372e; color:#fdfbf8; text-decoration:none; padding:13px 30px; border-radius:999px; font-size:14px; letter-spacing:0.06em;">View the piece</a>

@@ -445,8 +445,9 @@ function carouselMarkup(product) {
 }
 
 // "Drop a hint": email someone a link to this piece. Only written for a piece
-// that can be bought, alongside the buy button; product-page.js removes it
-// again ahead of a drop, and /api/hint makes the same checks for itself.
+// that isn't sold or reserved, alongside the buy button. It stays on a piece
+// previewed ahead of its drop (the email gives the drop time); product-page.js
+// removes it only for previewDrop: false, and /api/hint checks for itself.
 function hintMarkup() {
   return `
           <details class="product-hint" id="product-hint">

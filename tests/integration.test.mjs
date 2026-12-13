@@ -580,6 +580,43 @@ describe('a scheduled drop', () => {
     await page.close();
   });
 
+  // A product page carries its piece inline rather than fetching the
+  // catalogue, so the drop is written into the served page instead.
+  const visitDropPage = async (previewDrop) => {
+    const { copy, slug } = withDrop(previewDrop);
+    const piece = copy.find(p => p.slug === slug);
+    const page = await browser.newPage({ viewport: { width: 1200, height: 900 } });
+    const problems = [];
+    page.on('pageerror', e => problems.push(`js error: ${e.message}`));
+    await page.route(`**/pages/product/${slug}.html`, async route => {
+      const res = await route.fetch();
+      const html = (await res.text()).replace(
+        /(<script type="application\/json" id="product-data">)[\s\S]*?(<\/script>)/,
+        (_, open, close) => open + JSON.stringify(piece).replace(/</g, '\\u003c') + close);
+      route.fulfill({ response: res, body: html });
+    });
+    await page.goto(`${BASE}/pages/product/${slug}.html`, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(900);
+    page.problems = problems;
+    return page;
+  };
+
+  test('its page offers a hint but no way to buy', { skip: skip() }, async () => {
+    const page = await visitDropPage(true);
+    assert.match(await page.textContent('body'), /Available /, 'no drop note on a previewed piece');
+    assert.equal(await page.$('#add-to-cart-btn'), null, 'a previewed piece can be added to the cart');
+    assert.ok(await page.$('#product-hint'), 'a previewed piece offers no hint');
+    assert.deepEqual(page.problems, []);
+    await page.close();
+  });
+
+  test('a piece held back with previewDrop: false offers no hint', { skip: skip() }, async () => {
+    const page = await visitDropPage(false);
+    assert.equal(await page.$('#add-to-cart-btn'), null, 'a held-back piece can be added to the cart');
+    assert.equal(await page.$('#product-hint'), null, 'a held-back piece still offers a hint');
+    await page.close();
+  });
+
   test('previewDrop: false keeps it out of the shop', { skip: skip() }, async () => {
     const { copy, slug } = withDrop(false);
     const page = await visit('/pages/shop.html', { routes: { '/data/products.json': copy } });

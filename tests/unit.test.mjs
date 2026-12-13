@@ -798,11 +798,15 @@ describe('drop a hint (/api/hint)', async () => {
     }
   });
 
-  test('only a piece on sale right now can be hinted at', () => {
+  test('a piece on sale or previewed ahead of its drop can be hinted at', () => {
     assert.equal(hint.hintable({ price: 1 }), true);
     assert.equal(hint.hintable({ available: false }), false);
     assert.equal(hint.hintable({ reserved: true }), false);
-    assert.equal(hint.hintable({ dropAt: future(HOUR) }), false);
+    assert.equal(hint.hintable({ dropAt: future(HOUR) }), true);
+    assert.equal(hint.hintable({ dropAt: future(HOUR), previewDrop: true }), true);
+    assert.equal(hint.hintable({ dropAt: future(HOUR), previewDrop: false }), false);
+    assert.equal(hint.hintable({ dropAt: past(HOUR), previewDrop: false }), true);
+    assert.equal(hint.hintable({ dropAt: future(HOUR), reserved: true }), false);
     assert.equal(hint.hintable({ dropAt: past(HOUR) }), true);
     assert.equal(hint.hintable(undefined), false);
     // Mirrors what the product pages offer it on.
@@ -820,6 +824,17 @@ describe('drop a hint (/api/hint)', async () => {
     assert.ok(!/[–—]|&mdash;|&ndash;/.test(html), 'the email uses a dash the house style avoids');
     const scary = hint.hintEmailHtml({ fromName: 'A', toName: 'B', product: { ...live, name: '<script>' }, sale: null });
     assert.ok(!scary.includes('<script>'));
+  });
+
+  test('a hint about a previewed piece says when it goes on sale', () => {
+    const dropAt = '2030-12-14T19:30:00.000Z';
+    const html = hint.hintEmailHtml({ fromName: 'A', toName: 'B', product: { ...live, dropAt }, sale: null,
+      now: Date.parse('2030-12-13T12:00:00Z') });
+    assert.match(html, /Available from Sat 14 December,? (at )?19:30 Irish time/);
+    assert.ok(!/[–—]|&mdash;|&ndash;/.test(html), 'the email uses a dash the house style avoids');
+    const after = hint.hintEmailHtml({ fromName: 'A', toName: 'B', product: { ...live, dropAt }, sale: null,
+      now: Date.parse('2030-12-15T12:00:00Z') });
+    assert.ok(!after.includes('Available from'), 'a piece that has dropped still carries a drop date');
   });
 
   test('the email shows a running sale the way the till will charge it', () => {

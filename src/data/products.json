@@ -2591,5 +2591,30 @@
     "videos": [
       "/images/products/IMG_4336.mp4"
     ]
+  },
+  {
+    "id": "18ct-yellow-gold-band-f50zd",
+    "name": "18ct Yellow Gold Band",
+    "slug": "18ct-yellow-gold-band-f50zd",
+    "description": "A slender 18ct yellow gold band with a softly rounded profile and a high-polish finish. The curve of the gold catches a fine ribbon of light across the finger. Understated worn alone, it also slips neatly between more decorative rings in a stack.\n\n1.8g",
+    "size": "UK N · US 6.75",
+    "price": 380,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": false,
+    "category": "rings",
+    "available": true,
+    "reserved": false,
+    "dropAt": "2026-12-14T19:30:00.000Z",
+    "previewDrop": true,
+    "createdAt": "2026-12-13T16:31:19.584Z",
+    "images": [
+      "/images/products/IMG_4397.jpeg",
+      "/images/products/IMG_4399.jpeg",
+      "/images/products/IMG_4398.jpeg"
+    ],
+    "videos": [
+      "/images/products/IMG_4343.mp4"
+    ]
   }
 ]

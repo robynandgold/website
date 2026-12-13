@@ -2539,5 +2539,31 @@
     "videos": [
       "/images/products/IMG_4338.mp4"
     ]
+  },
+  {
+    "id": "9ct-yellow-gold-coiled-snake-w9ocu",
+    "name": "9ct Yellow Gold Coiled Snake",
+    "slug": "9ct-yellow-gold-coiled-snake-w9ocu",
+    "description": "A snake coils around the finger in 9ct yellow gold, its polished head rising above the curve of its body. The textured body catches the light along the coil, and the open centre lets the shape stand out against the skin. The raised head gives the ring a sculptural profile from the side. Pinky perfection if you ask me.\n\n2.8g",
+    "size": "UK I½ · US 4.5",
+    "price": 330,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": false,
+    "category": "rings",
+    "available": true,
+    "reserved": false,
+    "dropAt": "2026-12-14T19:30:00.000Z",
+    "previewDrop": true,
+    "createdAt": "2026-12-13T16:24:54.207Z",
+    "images": [
+      "/images/products/IMG_4370.jpeg",
+      "/images/products/IMG_4371.jpeg",
+      "/images/products/IMG_4372.jpeg",
+      "/images/products/IMG_4373.jpeg"
+    ],
+    "videos": [
+      "/images/products/IMG_4333.mp4"
+    ]
   }
 ]

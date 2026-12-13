@@ -2514,5 +2514,30 @@
     "videos": [
       "/images/products/IMG_4334.mp4"
     ]
+  },
+  {
+    "id": "9ct-yellow-gold-sapphire-and-diamond-band-44h5h",
+    "name": "9ct Yellow Gold Sapphire and Diamond Band",
+    "slug": "9ct-yellow-gold-sapphire-and-diamond-band-44h5h",
+    "description": "Rich blue princess-cut sapphires sit edge to edge across the front of this 9ct yellow gold band, framed above and below by fine rows of diamonds. The sapphires look almost inky in shadow and show more of their blue as they catch the light. Polished gold curves around either end of the setting, drawing out the contrast between the dark sapphires and the bright diamonds. Stunning staple piece!\n\n2.5g",
+    "size": "UK M · US 6.25",
+    "price": 380,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": false,
+    "category": "rings",
+    "available": true,
+    "reserved": false,
+    "dropAt": "2026-12-14T19:30:00.000Z",
+    "previewDrop": true,
+    "createdAt": "2026-12-13T16:21:49.409Z",
+    "images": [
+      "/images/products/IMG_4380.jpeg",
+      "/images/products/IMG_4381.jpeg",
+      "/images/products/IMG_4384.jpeg"
+    ],
+    "videos": [
+      "/images/products/IMG_4338.mp4"
+    ]
   }
 ]

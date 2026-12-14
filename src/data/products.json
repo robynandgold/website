@@ -2577,7 +2577,7 @@
     "featured": false,
     "keepsake": false,
     "category": "rings",
-    "available": true,
+    "available": false,
     "reserved": false,
     "dropAt": "2026-12-14T19:30:00.000Z",
     "previewDrop": true,
@@ -2590,7 +2590,8 @@
     ],
     "videos": [
       "/images/products/IMG_4336.mp4"
-    ]
+    ],
+    "soldAt": "2026-12-14T19:33:07.204Z"
   },
   {
     "id": "18ct-yellow-gold-band-f50zd",

@@ -829,6 +829,32 @@ describe('the admin page', () => {
     return { page, copy, stale };
   }
 
+  test('edit mode keeps the form hidden until a piece is picked', { skip: skip() }, async () => {
+    const { page, copy } = await openEditPicker();
+    const visible = () => page.evaluate(() => getComputedStyle(document.getElementById('form-card')).display !== 'none');
+    assert.equal(await visible(), false, 'the empty edit form shows before anything is selected');
+    await page.click('#product-pick-list .product-pick-item .product-pick-info');
+    assert.equal(await visible(), true, 'picking a piece did not open the form');
+    const name = await page.inputValue('#f-name');
+    assert.ok(copy.some(p => p.name === name), 'the form did not load the picked piece');
+    await page.close();
+  });
+
+  test('the picker search narrows the list, sold pieces included', { skip: skip() }, async () => {
+    const { page, copy } = await openEditPicker();
+    const target = copy.find(p => p.available === false);
+    await page.fill('#pick-search', target.name.toLowerCase());
+    const shown = await page.evaluate(() =>
+      [...document.querySelectorAll('#product-pick-list .product-pick-item')]
+        .filter(i => i.offsetParent !== null)
+        .map(i => i.querySelector('.product-pick-name').textContent));
+    assert.ok(shown.includes(target.name), 'a sold piece was not found by name');
+    assert.ok(shown.length < copy.length, 'the search did not narrow the list');
+    await page.fill('#pick-search', 'zzzz-no-such-piece');
+    assert.ok(await page.isVisible('#pick-empty'), 'no "no match" message on an empty search');
+    await page.close();
+  });
+
   test('sold pieces are listed apart, folded away, newest sale first', { skip: skip() }, async () => {
     const { page, copy, stale } = await openEditPicker();
     const layout = await page.evaluate(() => {

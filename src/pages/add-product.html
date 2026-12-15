@@ -282,7 +282,7 @@
     .sales-age { color: #a07830; font-size: 0.8rem; white-space: nowrap; flex-shrink: 0; }
     .sales-profit { color: #3f7d58; font-size: 0.8rem; white-space: nowrap; flex-shrink: 0; }
 
-    /* Four tabs need to fit a phone without the labels stacking three deep */
+    /* Five tabs need to fit a phone without the labels stacking three deep */
     @media (max-width: 640px) {
       .mode-tab { padding: 0.6rem 0.35rem; font-size: 0.78rem; }
     }
@@ -340,6 +340,14 @@
       color: var(--muted); margin: 0.5rem 0.3rem 0.2rem;
     }
     .pick-group-label:first-child { margin-top: 0.2rem; }
+    /* Search above the picker: filters by name, size, category or price */
+    #pick-search {
+      width: 100%; margin-bottom: 0.6rem; padding: 0.6rem 0.8rem;
+      border: 1px solid var(--border); border-radius: var(--radius-md);
+      font: inherit; font-size: 0.88rem; background: #fff;
+    }
+    #pick-empty { font-size: 0.85rem; color: var(--muted); padding: 0.6rem 0.4rem; display: none; }
+    .edit-hint { font-size: 0.85rem; color: var(--muted); margin: 0 0 1.5rem; }
     .pick-sold-group { margin-top: 0.6rem; border-top: 1px solid var(--border); padding-top: 0.3rem; }
     .pick-sold-group > summary { cursor: pointer; list-style: none; margin-top: 0.4rem; }
     .pick-sold-group > summary::-webkit-details-marker { display: none; }
@@ -455,9 +463,12 @@
         <!-- Edit product picker -->
         <div id="edit-picker">
           <p class="section-label" style="margin-bottom:0.6rem;">Select a product to edit <span id="featured-count-label" style="text-transform:none;letter-spacing:0;color:var(--muted);"></span></p>
+          <input type="search" id="pick-search" placeholder="Search by name, size, category or price" autocomplete="off" aria-label="Search pieces" />
           <div id="edit-picker-loading">Loading products…</div>
           <div class="product-pick-list" id="product-pick-list" style="display:none;"></div>
+          <p id="pick-empty">No pieces match that search.</p>
         </div>
+        <p class="edit-hint" id="edit-hint" style="display:none;">Pick a piece above and its details open here.</p>
 
         <!-- Form -->
         <div class="form-card" id="form-card">
@@ -1001,7 +1012,10 @@
 
       // The add/edit form and the reporting panels are mutually exclusive.
       const reporting = mode === 'insights' || mode === 'sales' || mode === 'discounts';
-      formCard.style.display = reporting ? 'none' : '';
+      // In edit mode the form stays hidden until a piece is picked, so there's
+      // never an empty "Save changes" form that can't save anything.
+      formCard.style.display = (reporting || mode === 'edit') ? 'none' : '';
+      document.getElementById('edit-hint').style.display = mode === 'edit' ? '' : 'none';
       insights.style.display = mode === 'insights' ? '' : 'none';
       sales.style.display = mode === 'sales' ? '' : 'none';
       discounts.style.display = mode === 'discounts' ? '' : 'none';
@@ -1044,6 +1058,7 @@
         publishBtn.textContent = publishBtn.dataset.editLabel;
         currentEditProduct = null;   // nothing selected yet — keeps the share block hidden
         clearForm();
+        document.getElementById('pick-search').value = '';
         return loadProductPicker();
       }
     }
@@ -1774,6 +1789,10 @@
           const meta = (product.size ? `${product.size} · ${status}` : status) + dropNote;
           const item = document.createElement('div');
           item.dataset.slug = product.slug;
+          item.dataset.search = [product.name, product.size, product.category, product.price,
+            product.available === false ? 'sold' : '', product.reserved ? 'reserved' : '',
+            product.keepsake ? 'keepsake' : '', product.featured ? 'pinned' : '']
+            .filter(Boolean).join(' ').toLowerCase();
           item.className = 'product-pick-item'
             + (dropsFuture ? ' is-scheduled' : '')
             + (product.featured === true ? ' is-featured' : '');
@@ -1841,10 +1860,42 @@
 
         loading.style.display = 'none';
         list.style.display = '';
+        filterPicker();
       } catch (err) {
         loading.textContent = `Error: ${err.message}`;
       }
     }
+
+    // Narrows the picker as you type. Every word must match somewhere, so
+    // "ring 7" finds size-7 rings. Group headings with nothing left under them
+    // are hidden, and the folded Sold section opens while a search is active.
+    function filterPicker() {
+      const list = document.getElementById('product-pick-list');
+      const words = document.getElementById('pick-search').value.toLowerCase().split(/\s+/).filter(Boolean);
+      let shown = 0;
+      list.querySelectorAll('.product-pick-item').forEach(item => {
+        const hit = words.every(w => item.dataset.search.includes(w));
+        item.style.display = hit ? '' : 'none';
+        if (hit) shown++;
+      });
+      // Loose headings: hide one when every item up to the next heading is hidden.
+      list.querySelectorAll(':scope > .pick-group-label').forEach(lbl => {
+        let el = lbl.nextElementSibling, any = false;
+        while (el && el.classList.contains('product-pick-item')) {
+          if (el.style.display !== 'none') any = true;
+          el = el.nextElementSibling;
+        }
+        lbl.style.display = any ? '' : 'none';
+      });
+      const soldGroup = document.getElementById('pick-sold-group');
+      if (soldGroup) {
+        const anySold = [...soldGroup.querySelectorAll('.product-pick-item')].some(i => i.style.display !== 'none');
+        soldGroup.style.display = anySold ? '' : 'none';
+        if (words.length) soldGroup.open = anySold;
+      }
+      document.getElementById('pick-empty').style.display = (words.length && !shown) ? 'block' : 'none';
+    }
+    document.getElementById('pick-search').addEventListener('input', filterPicker);
 
     async function deleteProduct(product, itemEl) {
       if (!confirm(`Delete "${product.name}"?\n\nThis removes it from the site permanently. Media files are not deleted.`)) return;
@@ -1895,7 +1946,7 @@
         featuredIds.delete(product.id);
         const countLabel = document.getElementById('featured-count-label');
         if (countLabel) countLabel.textContent = `· ${featuredIds.size}/${FEATURED_MAX} pinned`;
-        if (currentEditProduct?.id === product.id) clearForm();
+        if (currentEditProduct?.id === product.id) closeEditForm();
         else applyFeaturedCap(currentEditProduct?.id || null);
       } catch (err) {
         alert(`Delete failed: ${err.message}`);
@@ -1904,8 +1955,18 @@
       }
     }
 
+    function closeEditForm() {
+      currentEditProduct = null;
+      document.querySelectorAll('.product-pick-item').forEach(el => el.classList.remove('selected'));
+      clearForm();
+      document.getElementById('form-card').style.display = 'none';
+      document.getElementById('edit-hint').style.display = '';
+    }
+
     function loadProductForEdit(product) {
       currentEditProduct = product;
+      document.getElementById('form-card').style.display = '';
+      document.getElementById('edit-hint').style.display = 'none';
       document.getElementById('f-name').value = product.name || '';
       document.getElementById('f-slug').value = product.slug || '';
       document.getElementById('f-description').value = product.description || '';
@@ -2755,9 +2816,8 @@
 
         if (currentMode === 'edit') {
           document.getElementById('next-action-btn').addEventListener('click', () => {
-            currentEditProduct = null;
-            document.querySelectorAll('.product-pick-item').forEach(el => el.classList.remove('selected'));
-            clearForm();
+            closeEditForm();
+            document.getElementById('pick-search').value = '';
             btn.disabled = false;
             btn.textContent = btn.dataset.editLabel;
             statusEl.className = 'publish-status';

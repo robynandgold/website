@@ -277,8 +277,11 @@ describe('the catalogue is well formed', () => {
     }
   });
   test('nothing is marked sold the moment it was created', () => {
+    // Pieces the owner has confirmed really were added on the day they sold
+    // (a sale made off the site, then listed for the Archive).
+    const confirmed = new Set(['9ct-yellow-gold-twist-hinge-bangle-s83kx']);
     for (const p of products) {
-      if (!p.soldAt || !p.createdAt) continue;
+      if (!p.soldAt || !p.createdAt || confirmed.has(p.slug)) continue;
       const gap = Date.parse(p.soldAt) - Date.parse(p.createdAt);
       assert.ok(gap > 60e3 || gap < 0,
         `${p.slug} sold ${gap}ms after being created — likely published as sold by mistake`);

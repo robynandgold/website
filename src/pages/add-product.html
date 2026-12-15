@@ -233,6 +233,18 @@
       border-radius: 4px; padding: 0.15rem 0.45rem; margin-left: 0.3rem; cursor: pointer;
     }
     .sales-add-cost:hover { background: rgba(198,168,120,0.3); }
+    /* Small "open the live page" link beside a report row that opens the editor */
+    .report-view { color: var(--muted); font-size: 0.8rem; text-decoration: none; flex-shrink: 0; }
+    .report-view:hover { color: var(--ink); }
+    .insights-views-sub { color: var(--muted); font-size: 0.8rem; white-space: nowrap; flex-shrink: 0; }
+    /* Save stays in reach at the bottom of the screen on a long form */
+    .form-actions {
+      position: sticky; bottom: 0; z-index: 5;
+      background: linear-gradient(to bottom, rgba(253,251,248,0), #fdfbf8 30%);
+      padding: 1.4rem 0 0.9rem; margin-top: -0.6rem;
+    }
+    .danger-zone { margin-top: 2rem; padding-top: 1.2rem; border-top: 1px solid var(--border); display: none; }
+    .danger-zone p { font-size: 0.78rem; color: var(--muted); margin: 0.6rem 0 0; }
     .insights-views { color: var(--muted); font-size: 0.82rem; white-space: nowrap; flex-shrink: 0; }
     .insights-sold {
       font-size: 0.6rem; text-transform: uppercase; letter-spacing: 0.1em;
@@ -282,7 +294,7 @@
     .sales-age { color: #a07830; font-size: 0.8rem; white-space: nowrap; flex-shrink: 0; }
     .sales-profit { color: #3f7d58; font-size: 0.8rem; white-space: nowrap; flex-shrink: 0; }
 
-    /* Five tabs need to fit a phone without the labels stacking three deep */
+    /* Four tabs need to fit a phone without the labels stacking three deep */
     @media (max-width: 640px) {
       .mode-tab { padding: 0.6rem 0.35rem; font-size: 0.78rem; }
     }
@@ -371,10 +383,10 @@
          three lines each. One per line instead. */
       .toggle-row { flex-direction: column; align-items: flex-start; gap: 0.85rem; }
 
-      /* Five tabs squeezed onto one row leaves each label three lines deep —
-         wrap to two rows instead. */
+      /* Four tabs squeezed onto one row leaves each label three lines deep,
+         so wrap to two even rows instead. */
       .mode-tabs { flex-wrap: wrap; }
-      .mode-tab { flex: 1 1 33%; }
+      .mode-tab { flex: 1 1 50%; }
       .mode-tab:not(:last-child) { border-right: none; }
 
       /* One field per line on a phone, like the main form. Two columns left
@@ -437,7 +449,7 @@
 
   <main>
     <section class="section">
-      <div class="container" style="max-width: 780px;">
+      <div class="container" id="admin-container" style="max-width: 780px;">
         <p class="eyebrow">Louise's Admin Tool</p>
         <h1 class="page-title" id="page-heading">Add a new piece</h1>
         <p class="page-intro" id="page-intro" style="margin-bottom: 2rem;">Fill in the details and click <strong>Publish to site</strong>. Images and videos are committed to GitHub automatically.</p>
@@ -446,8 +458,7 @@
         <div class="mode-tabs">
           <button class="mode-tab active" id="tab-add" onclick="switchMode('add')">Add new piece</button>
           <button class="mode-tab" id="tab-edit" onclick="switchMode('edit')">Edit existing piece</button>
-          <button class="mode-tab" id="tab-insights" onclick="switchMode('insights')">Most viewed</button>
-          <button class="mode-tab" id="tab-sales" onclick="switchMode('sales')">Sales</button>
+          <button class="mode-tab" id="tab-sales" onclick="switchMode('sales')">Insights</button>
           <button class="mode-tab" id="tab-discounts" onclick="switchMode('discounts')">Discounts</button>
         </div>
 
@@ -503,7 +514,7 @@
             <div class="field">
               <label for="f-cost">What you paid (EUR)</label>
               <input type="number" id="f-cost" placeholder="e.g. 450" min="0" step="1" />
-              <p class="featured-note ok" id="cost-note" style="margin-top:0.45rem;">Private — never published. Used for the profit figures on the Sales tab.</p>
+              <p class="featured-note ok" id="cost-note" style="margin-top:0.45rem;">Private — never published. Used for the profit figures on the Insights tab.</p>
             </div>
             <div class="field">
               <label for="f-category">Category *</label>
@@ -592,31 +603,38 @@
             <button class="btn-add-media" id="add-video-btn">+ Add video</button>
           </div>
 
-          <button class="btn btn-primary" id="publish-btn" style="width:100%;" data-add-label="Publish to site" data-edit-label="Save changes">Publish to site</button>
-          <div class="publish-status" id="publish-status"></div>
-        </div>
-
-        <!-- Most viewed (analytics) -->
-        <div id="insights-panel" style="display:none;">
-          <div class="insights-controls">
-            <label style="font-size:0.85rem;color:var(--muted);">Period
-              <select id="insights-range">
-                <option value="7">Last 7 days</option>
-                <option value="30" selected>Last 30 days</option>
-                <option value="90">Last 90 days</option>
-                <option value="365">Last year</option>
-              </select>
-            </label>
-            <button class="btn btn-ghost" id="insights-refresh" style="padding:0.45rem 1rem;font-size:0.8rem;">Refresh</button>
+          <div class="form-actions">
+            <button class="btn btn-primary" id="publish-btn" style="width:100%;" data-add-label="Publish to site" data-edit-label="Save changes">Publish to site</button>
           </div>
-          <p id="insights-status"></p>
-          <div id="insights-list"></div>
+          <div class="publish-status" id="publish-status"></div>
+
+          <div class="danger-zone" id="danger-zone">
+            <button type="button" class="btn-delete-product" id="delete-product-btn">Delete this piece</button>
+            <p>Removes it from the site for good. To keep its page and move it to the Archive, tick Sold instead.</p>
+          </div>
         </div>
 
         <!-- Sales -->
         <div id="sales-panel" style="display:none;">
           <p id="sales-status"></p>
           <div id="sales-body"></div>
+          <!-- Most viewed (analytics), part of Insights -->
+          <div id="insights-panel">
+            <p class="sales-section-title">Most viewed</p>
+            <div class="insights-controls">
+              <label style="font-size:0.85rem;color:var(--muted);">Period
+                <select id="insights-range">
+                  <option value="7">Last 7 days</option>
+                  <option value="30" selected>Last 30 days</option>
+                  <option value="90">Last 90 days</option>
+                  <option value="365">Last year</option>
+                </select>
+              </label>
+              <button class="btn btn-ghost" id="insights-refresh" style="padding:0.45rem 1rem;font-size:0.8rem;">Refresh</button>
+            </div>
+            <p id="insights-status"></p>
+            <div id="insights-list"></div>
+          </div>
         </div>
 
         <!-- Discounts -->
@@ -767,6 +785,7 @@
       const result = await login(input.value);
       if (result.ok) {
         showPage();
+        restoreTab();
       } else {
         errorEl.textContent = result.reason;
         errorEl.style.display = 'block';
@@ -784,9 +803,18 @@
     });
 
     // Restore an existing tab session: show the page and pre-fetch the token
+    function restoreTab() {
+      let tab = '';
+      try { tab = sessionStorage.getItem('rg_admin_tab') || ''; } catch (e) {}
+      if (tab && tab !== 'add' && ['edit', 'sales', 'discounts'].includes(tab)) {
+        // switchMode is defined further down; wait for the script to finish.
+        setTimeout(() => switchMode(tab), 0);
+      }
+    }
     if (sessionStorage.getItem(PW_KEY)) {
       showPage();
       ensureToken().catch(() => {/* gate is shown by ensureToken on failure */});
+      restoreTab();
     }
 
     // ── Homepage pins (3 slots; any not pinned rotate weekly) ─────
@@ -961,7 +989,7 @@
       const cost = parseFloat(document.getElementById('f-cost').value);
       if (!isFinite(cost) || cost <= 0 || price <= 0) {
         note.className = 'featured-note ok';
-        note.textContent = 'Private — never published. Used for the profit figures on the Sales tab.';
+        note.textContent = 'Private — never published. Used for the profit figures on the Insights tab.';
         return;
       }
       const profit = price - cost;
@@ -990,49 +1018,80 @@
       note.textContent = pinNote(base.size);
     });
 
+    // ── Unsaved changes ───────────────────────────────────────────
+    // A snapshot of the form taken whenever it is loaded, cleared or saved.
+    // Leaving the form (another tab, another piece, closing the page) while it
+    // differs asks first, so a half-finished edit isn't lost to a stray click.
+    let formBaseline = '';
+    function formSnapshot() {
+      const ids = ['f-name', 'f-description', 'f-size', 'f-price', 'f-cost', 'f-category',
+        'f-sold', 'f-reserved', 'f-featured', 'f-keepsake', 'f-drop-enabled', 'f-drop-datetime', 'f-drop-preview'];
+      const vals = ids.map(id => {
+        const el = document.getElementById(id);
+        return el ? (el.type === 'checkbox' ? el.checked : el.value) : null;
+      });
+      const media = [...document.querySelectorAll('#image-list .media-entry, #video-list .media-entry')]
+        .map(el => el.textContent.trim() + [...el.querySelectorAll('input, textarea')].map(i => i.value).join('|'));
+      return JSON.stringify([vals, media, pendingFiles.size]);
+    }
+    function markFormClean() { formBaseline = formSnapshot(); }
+    function formIsDirty() {
+      const card = document.getElementById('form-card');
+      if (!card || card.style.display === 'none') return false;
+      return formBaseline !== '' && formSnapshot() !== formBaseline;
+    }
+    function confirmDiscard() {
+      if (!formIsDirty()) return true;
+      if (!confirm('You have unsaved changes to this piece. Leave without saving?')) return false;
+      markFormClean();
+      return true;
+    }
+    window.addEventListener('beforeunload', e => {
+      if (formIsDirty()) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    // The last tab used is reopened after a reload or a fresh login in this tab.
+    const TAB_KEY = 'rg_admin_tab';
+
     // ── Mode switching ────────────────────────────────────────────
     let currentMode = 'add';
     let currentEditProduct = null;
 
     function switchMode(mode) {
+      if (mode === 'insights') mode = 'sales';   // Most viewed now lives on the Insights tab
+      if (!confirmDiscard()) return;
       currentMode = mode;
+      try { sessionStorage.setItem(TAB_KEY, mode); } catch (e) {}
+      // Reports get the room for their tiles; the form stays a readable width.
+      document.getElementById('admin-container').style.maxWidth =
+        (mode === 'sales' || mode === 'discounts') ? '1040px' : '780px';
       ensureFeaturedState(true);   // refresh the featured cap whenever modes change
       document.getElementById('tab-add').classList.toggle('active', mode === 'add');
       document.getElementById('tab-edit').classList.toggle('active', mode === 'edit');
-      document.getElementById('tab-insights').classList.toggle('active', mode === 'insights');
       document.getElementById('tab-sales').classList.toggle('active', mode === 'sales');
       document.getElementById('tab-discounts').classList.toggle('active', mode === 'discounts');
 
       const picker = document.getElementById('edit-picker');
       const publishBtn = document.getElementById('publish-btn');
       const formCard = document.getElementById('form-card');
-      const insights = document.getElementById('insights-panel');
       const sales = document.getElementById('sales-panel');
       const discounts = document.getElementById('discounts-panel');
 
       // The add/edit form and the reporting panels are mutually exclusive.
-      const reporting = mode === 'insights' || mode === 'sales' || mode === 'discounts';
+      const reporting = mode === 'sales' || mode === 'discounts';
       // In edit mode the form stays hidden until a piece is picked, so there's
       // never an empty "Save changes" form that can't save anything.
       formCard.style.display = (reporting || mode === 'edit') ? 'none' : '';
       document.getElementById('edit-hint').style.display = mode === 'edit' ? '' : 'none';
-      insights.style.display = mode === 'insights' ? '' : 'none';
       sales.style.display = mode === 'sales' ? '' : 'none';
       discounts.style.display = mode === 'discounts' ? '' : 'none';
 
-      if (mode === 'insights') {
-        document.getElementById('page-heading').textContent = 'Most viewed';
-        document.getElementById('page-intro').textContent = 'The pieces shoppers are viewing most, from your site analytics.';
-        picker.style.display = 'none';
-        loadInsights();
-        return;
-      }
-
       if (mode === 'sales') {
-        document.getElementById('page-heading').textContent = 'Sales';
-        document.getElementById('page-intro').textContent = 'What has sold, when, and what is still waiting for a buyer.';
+        document.getElementById('page-heading').textContent = 'Insights';
+        document.getElementById('page-intro').textContent = 'What has sold, what shoppers are looking at, and what is still waiting for a buyer. Click any piece to open it in the editor.';
         picker.style.display = 'none';
         loadSales();
+        loadInsights();
         return;
       }
 
@@ -1129,13 +1188,21 @@
           const slug = (String(r.url).match(/\/pages\/product\/(.+?)\.html/) || [])[1] || '';
           const name = nameBySlug[slug] || prettifySlug(slug) || r.url;
           const soldPill = soldBySlug[slug] ? '<span class="insights-sold">Sold</span>' : '';
+          // Pieces still in the catalogue open in the editor; a deleted one
+          // can only be shown, so it keeps its plain link.
+          const nameEl = nameBySlug[slug]
+            ? `<button type="button" class="insights-name sales-edit-link" data-edit="${slug}" title="Edit this piece">${name}</button>`
+            : `<a class="insights-name" href="${r.url}" target="_blank" rel="noopener">${name}</a>`;
           return `<div class="insights-row">
             <span class="insights-rank">${i + 1}</span>
-            <a class="insights-name" href="${r.url}" target="_blank" rel="noopener">${name}</a>
+            ${nameEl}
             ${soldPill}
             <span class="insights-views">${(r.views || 0).toLocaleString()} views</span>
+            <a class="report-view" href="${r.url}" target="_blank" rel="noopener" title="Open the live page">↗</a>
           </div>`;
         }).join('');
+        list.querySelectorAll('[data-edit]').forEach(el =>
+          el.addEventListener('click', () => openInEditor(el.dataset.edit, false)));
       } catch (e) {
         status.textContent = 'Could not reach the server to load analytics.';
       }
@@ -1333,9 +1400,10 @@
         <p class="sales-section-title">Made the most</p>
         ${byProfit.map(({ p, made }) => `
         <div class="insights-row">
-          <a class="insights-name" href="/pages/product/${p.slug}.html" target="_blank" rel="noopener">${p.name}</a>
+          <button type="button" class="insights-name sales-edit-link" data-edit="${p.slug}" title="Edit this piece">${p.name}</button>
           <span class="insights-views">${money(p.price)} − ${money(costOf(p))}</span>
           <span class="sales-profit">+${money(made)}</span>
+          <a class="report-view" href="/pages/product/${p.slug}.html" target="_blank" rel="noopener" title="Open the live page">↗</a>
         </div>`).join('')}` : '';
 
       // Pieces that have been listed longest without selling — the ones worth
@@ -1350,10 +1418,16 @@
         <p class="sales-section-title">Longest waiting</p>
         ${ageing.map(p => `
         <div class="insights-row">
-          <a class="insights-name" href="/pages/product/${p.slug}.html" target="_blank" rel="noopener">${p.name}</a>
+          <button type="button" class="insights-name sales-edit-link" data-edit="${p.slug}" title="Edit this piece">${p.name}</button>
           <span class="sales-age">${p.days} days</span>
+          <span class="insights-views-sub" data-views-for="${p.slug}"></span>
           <span class="insights-views">${money(p.price)}</span>
-        </div>`).join('')}` : '';
+          <a class="report-view" href="/pages/product/${p.slug}.html" target="_blank" rel="noopener" title="Open the live page">↗</a>
+        </div>`).join('')}
+        <p class="sales-note" id="ageing-views-note" style="display:none;margin-top:0.6rem;">
+          Views are the last 30 days. A piece that is looked at a lot but not selling usually
+          needs a price rethink; one nobody is looking at needs new photos or a repost.
+        </p>` : '';
 
       const undatedNote = preLaunch.length
         ? ` ${preLaunch.length} ${preLaunch.length === 1 ? 'piece' : 'pieces'} sold before the site launched and ${preLaunch.length === 1 ? 'is' : 'are'} counted against launch day, ${new Date(LAUNCH).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })} — so July includes ${money(preLaunch.reduce((s, p) => s + (Number(p.price) || 0), 0))} that was taken before the shop opened. They're left out of the time-to-sell median.`
@@ -1386,6 +1460,35 @@
 
       // Loaded after the rest so a slow Stripe call never holds up the page.
       renderAbandoned(products);
+      if (ageing.length) fillAgeingViews();
+    }
+
+    // Puts 30-day view counts beside each "Longest waiting" piece, so interest
+    // and the lack of a sale sit side by side. Quietly does nothing if the
+    // views endpoint can't be reached.
+    async function fillAgeingViews() {
+      const pw = sessionStorage.getItem(PW_KEY);
+      if (!pw) return;
+      try {
+        const res = await fetch('/api/insights', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pw, days: 30, limit: 1000 }),
+        });
+        if (!res.ok) return;
+        const rows = (await res.json()).rows || [];
+        const views = {};
+        rows.forEach(r => {
+          const slug = (String(r.url).match(/\/pages\/product\/(.+?)\.html/) || [])[1];
+          if (slug) views[slug] = (views[slug] || 0) + (Number(r.views) || 0);
+        });
+        document.querySelectorAll('#sales-body [data-views-for]').forEach(el => {
+          const n = views[el.dataset.viewsFor] || 0;
+          el.textContent = `${n.toLocaleString()} ${n === 1 ? 'view' : 'views'}`;
+        });
+        const note = document.getElementById('ageing-views-note');
+        if (note) note.style.display = '';
+      } catch (e) { /* views are a nice-to-have here */ }
     }
 
     // ── Abandoned checkouts ───────────────────────────────────────
@@ -1438,12 +1541,16 @@
           const sold = p && p.available === false ? ' <span class="insights-sold">Sold since</span>' : '';
           const times = t.times > 1 ? `${t.times}× · ` : '';
           const nameCell = p
-            ? `<a class="insights-name" href="/pages/product/${p.slug}.html" target="_blank" rel="noopener">${name}</a>`
+            ? `<button type="button" class="insights-name sales-edit-link" data-edit="${p.slug}" title="Edit this piece">${name}</button>`
             : `<span class="insights-name">${name}</span>`;
+          const viewLink = p
+            ? `<a class="report-view" href="/pages/product/${p.slug}.html" target="_blank" rel="noopener" title="Open the live page">↗</a>`
+            : '';
           return `
         <div class="insights-row">
           ${nameCell}${sold}
           <span class="insights-views">${times}last ${when}${p ? ` · ${money(p.price)}` : ''}</span>
+          ${viewLink}
         </div>`;
         }).join('')}
         <p class="sales-note" style="margin-top:0.9rem;padding-top:0.7rem;">
@@ -1452,6 +1559,8 @@
           their address in — wallet payers don't reach us, so some get nothing. A piece left
           repeatedly is usually saying something about its price or the postage.
         </p>`;
+      block.querySelectorAll('[data-edit]').forEach(el =>
+        el.addEventListener('click', () => openInEditor(el.dataset.edit, false)));
     }
 
     // ── Site-wide sale ────────────────────────────────────────────
@@ -1796,15 +1905,12 @@
           item.className = 'product-pick-item'
             + (dropsFuture ? ' is-scheduled' : '')
             + (product.featured === true ? ' is-featured' : '');
-          item.innerHTML = `${thumb}<div class="product-pick-info"><div class="product-pick-name">${product.name}</div><div class="product-pick-meta">${meta}${badge}</div></div><button class="btn-delete-product" title="Delete product">Delete</button>`;
+          item.innerHTML = `${thumb}<div class="product-pick-info"><div class="product-pick-name">${product.name}</div><div class="product-pick-meta">${meta}${badge}</div></div>`;
           item.querySelector('.product-pick-info').addEventListener('click', () => {
+            if (currentEditProduct !== product && !confirmDiscard()) return;
             list.querySelectorAll('.product-pick-item').forEach(el => el.classList.remove('selected'));
             item.classList.add('selected');
             loadProductForEdit(product);
-          });
-          item.querySelector('.btn-delete-product').addEventListener('click', e => {
-            e.stopPropagation();
-            deleteProduct(product, item);
           });
           return item;
         }
@@ -1897,10 +2003,15 @@
     }
     document.getElementById('pick-search').addEventListener('input', filterPicker);
 
-    async function deleteProduct(product, itemEl) {
+    document.getElementById('delete-product-btn').addEventListener('click', () => {
+      if (currentEditProduct) deleteProduct(currentEditProduct);
+    });
+
+    async function deleteProduct(product) {
       if (!confirm(`Delete "${product.name}"?\n\nThis removes it from the site permanently. Media files are not deleted.`)) return;
 
-      const btn = itemEl.querySelector('.btn-delete-product');
+      const btn = document.getElementById('delete-product-btn');
+      const itemEl = document.querySelector(`#product-pick-list .product-pick-item[data-slug="${CSS.escape(product.slug)}"]`);
       btn.disabled = true;
       btn.textContent = 'Deleting…';
 
@@ -1910,7 +2021,7 @@
       } catch (e) {
         alert(e.message);
         btn.disabled = false;
-        btn.textContent = 'Delete';
+        btn.textContent = 'Delete this piece';
         return;
       }
 
@@ -1942,7 +2053,9 @@
           throw new Error(err.message || 'Failed to commit');
         }
 
-        itemEl.remove();
+        if (itemEl) itemEl.remove();
+        btn.disabled = false;
+        btn.textContent = 'Delete this piece';
         featuredIds.delete(product.id);
         const countLabel = document.getElementById('featured-count-label');
         if (countLabel) countLabel.textContent = `· ${featuredIds.size}/${FEATURED_MAX} pinned`;
@@ -1951,7 +2064,7 @@
       } catch (err) {
         alert(`Delete failed: ${err.message}`);
         btn.disabled = false;
-        btn.textContent = 'Delete';
+        btn.textContent = 'Delete this piece';
       }
     }
 
@@ -1961,12 +2074,14 @@
       clearForm();
       document.getElementById('form-card').style.display = 'none';
       document.getElementById('edit-hint').style.display = '';
+      document.getElementById('danger-zone').style.display = 'none';
     }
 
     function loadProductForEdit(product) {
       currentEditProduct = product;
       document.getElementById('form-card').style.display = '';
       document.getElementById('edit-hint').style.display = 'none';
+      document.getElementById('danger-zone').style.display = 'block';
       document.getElementById('f-name').value = product.name || '';
       document.getElementById('f-slug').value = product.slug || '';
       document.getElementById('f-description').value = product.description || '';
@@ -1989,8 +2104,11 @@
       updateCostNote();
       loadCosts().then(costs => {
         if (currentEditProduct !== product) return;   // a different piece was picked meanwhile
+        // Only fill in the stored cost if nothing has been typed since opening.
+        const untouched = !formIsDirty();
         costField.value = costs[product.slug] !== undefined ? costs[product.slug] : '';
         updateCostNote();
+        if (untouched) markFormClean();
       });
       applyFeaturedCap(product.id);
 
@@ -2009,6 +2127,7 @@
       btn.textContent = btn.dataset.editLabel;
 
       document.getElementById('form-card').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+      markFormClean();
     }
 
     // ── Media entries ─────────────────────────────────────────────
@@ -2439,6 +2558,7 @@
       statusEl.className = 'publish-status';
       statusEl.innerHTML = '';
       applyFeaturedCap(currentEditProduct?.id || null);
+      markFormClean();
     }
 
     // ── Reset form ────────────────────────────────────────────────
@@ -2813,6 +2933,7 @@
         const nextLabel = currentMode === 'edit' ? 'Edit another product' : 'Add another product';
         statusEl.innerHTML = `✓ "${name}" ${actionLabel} successfully. The site will rebuild and update in a minute or two.<br><br><button class="btn btn-ghost" id="next-action-btn" style="margin-top:0.5rem;">${nextLabel}</button>`;
         btn.textContent = currentMode === 'edit' ? 'Saved!' : 'Published!';
+        markFormClean();
 
         if (currentMode === 'edit') {
           document.getElementById('next-action-btn').addEventListener('click', () => {

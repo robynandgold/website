@@ -37,6 +37,9 @@ export async function handleInsights(request, env) {
   if (!ok) return json({ error: 'Incorrect password' }, 401);
 
   const days = Math.max(1, Math.min(730, Number(body && body.days) || 30));
+  // The Most viewed list wants the top 25; the Insights tab asks for every
+  // piece so it can show views beside the ones that aren't selling.
+  const limit = Math.max(1, Math.min(1000, Number(body && body.limit) || 25));
 
   // Live counts (may be null when the D1 database isn't bound yet).
   let live;
@@ -68,7 +71,7 @@ export async function handleInsights(request, env) {
   const rows = [...totals.entries()]
     .map(([slug, views]) => ({ url: `/pages/product/${slug}.html`, views }))
     .sort((a, b) => b.views - a.views)
-    .slice(0, 25);
+    .slice(0, limit);
 
   return json({
     rows,

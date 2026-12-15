@@ -918,6 +918,51 @@ describe('the admin page', () => {
     await page.close();
   });
 
+  test('Most viewed sits on the Insights tab, and its rows open the editor', { skip: skip() }, async () => {
+    const { page, copy } = await openEditPicker();
+    const live = copy.find(p => p.available !== false);
+    await page.route('**/api/insights', route => route.fulfill({
+      status: 200, contentType: 'application/json',
+      body: JSON.stringify({ rows: [{ url: `/pages/product/${live.slug}.html`, views: 12 }], liveTracking: true }),
+    }));
+    assert.equal(await page.$('#tab-insights'), null, 'the separate Most viewed tab is still there');
+    await page.evaluate(() => { sessionStorage.setItem(PW_KEY, 'test'); switchMode('insights'); });
+    assert.equal(await page.textContent('#page-heading'), 'Insights');
+    await page.waitForSelector(`#insights-list [data-edit="${live.slug}"]`);
+    assert.ok(await page.isVisible('#insights-panel'), 'Most viewed is not shown on the Insights tab');
+    await page.click(`#insights-list [data-edit="${live.slug}"]`);
+    await page.waitForFunction(slug => document.getElementById('f-slug').value === slug, live.slug);
+    await page.close();
+  });
+
+  test('Delete lives in the editor, not on every row of the list', { skip: skip() }, async () => {
+    const { page } = await openEditPicker();
+    assert.equal(await page.$$eval('#product-pick-list .btn-delete-product', els => els.length), 0);
+    assert.equal(await page.isVisible('#delete-product-btn'), false, 'delete shows with nothing picked');
+    await page.click('#product-pick-list .product-pick-item .product-pick-info');
+    assert.ok(await page.isVisible('#delete-product-btn'), 'no delete button for the open piece');
+    await page.close();
+  });
+
+  test('unsaved edits ask before leaving, and a clean form does not', { skip: skip() }, async () => {
+    const { page } = await openEditPicker();
+    await page.click('#product-pick-list .product-pick-item .product-pick-info');
+    // Untouched: switching tab just goes.
+    await page.evaluate(() => switchMode('discounts'));
+    assert.equal(await page.textContent('#page-heading'), 'Discounts');
+    await page.evaluate(() => switchMode('edit'));
+    await page.waitForSelector('#product-pick-list .product-pick-item');
+    await page.click('#product-pick-list .product-pick-item .product-pick-info');
+    await page.fill('#f-price', '99999');
+    let asked = 0;
+    page.on('dialog', d => { asked++; d.dismiss(); });
+    await page.evaluate(() => switchMode('discounts'));
+    assert.equal(asked, 1, 'leaving with unsaved changes did not ask');
+    assert.equal(await page.textContent('#page-heading'), 'Edit a piece', 'dismissing the warning still left the form');
+    assert.equal(await page.inputValue('#f-price'), '99999');
+    await page.close();
+  });
+
   test('marking a piece sold switches Featured off and locks it', { skip: skip() }, async () => {
     const { page, stale } = await openEditPicker();
     // A live piece: Featured is usable until Sold is ticked.

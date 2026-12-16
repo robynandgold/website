@@ -209,7 +209,8 @@ describe('page hygiene', () => {
       'pages/shop.html': ['shop-grid', 'shop-jsonld'],
       'pages/archive.html': ['archive-grid'],
       'index.html': ['featured-grid'],
-      'pages/keepsake-collection.html': ['keepsake-grid', 'keepsake-count', 'keepsake-coming-heading'],
+      'pages/keepsake-collection.html': ['keepsake-grid', 'keepsake-count', 'keepsake-coming-heading',
+        'keepsake-head', 'keepsake-og', 'keepsake-twitter'],
     };
     for (const [file, names] of Object.entries(regions)) {
       const html = readFileSync(path.join(SRC, file), 'utf8');

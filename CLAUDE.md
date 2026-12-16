@@ -47,6 +47,7 @@ marked `<!-- BUILD:name --> … <!-- /BUILD:name -->`:
 | `src/pages/keepsake-collection.html` | `keepsake-grid` | a card per live keepsake |
 | `src/pages/keepsake-collection.html` | `keepsake-count` | "Showing N pieces" |
 | `src/pages/keepsake-collection.html` | `keepsake-coming-heading` | the `h1` for the coming-soon state |
+| `src/pages/keepsake-collection.html` | `keepsake-head`, `keepsake-og`, `keepsake-twitter` | the `<title>`, meta description, social tags and (when live) `ItemList`, worded for whichever state is in play |
 
 Each page's own inline JS overwrites the grid's `innerHTML` on load, so
 shoppers get the interactive version; the pre-rendered markup exists so

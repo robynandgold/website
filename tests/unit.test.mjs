@@ -329,6 +329,39 @@ describe('build helpers', () => {
     assert.equal(BUILD.deriveMaterial('Platinum Solitaire'), 'Platinum');
     assert.equal(BUILD.deriveMaterial('Something Else'), undefined);
   });
+  test('a bare given name is qualified with what the piece is; a descriptive name is not', () => {
+    const named = {
+      name: 'Hera', category: 'rings',
+      description: 'Queen of gods.\n\nA 4.01ct pear-cut lab grown diamond set into a reworked vintage 9ct yellow gold ring.'
+    };
+    assert.equal(BUILD.descriptorFor(named), '9ct Yellow Gold Lab-grown Diamond Ring');
+    assert.equal(BUILD.descriptorFor({
+      name: 'Themis', category: 'rings',
+      description: 'A 2ct lab grown emerald-cut diamond set in weighty 18ct yellow gold.'
+    }), '18ct Yellow Gold Lab-grown Diamond Ring');
+    assert.equal(BUILD.descriptorFor({
+      name: 'Amphitrite', category: 'rings',
+      description: 'A pale blue aquamarine between two pear shaped sapphires, in 18ct gold.'
+    }), '18ct Gold Aquamarine and Sapphire Ring');
+    assert.equal(BUILD.descriptorFor({ name: '18ct Yellow Gold Diamond Band', category: 'rings', description: 'x' }), '');
+    assert.equal(BUILD.descriptorFor({ name: '9ct Bezel-set Sapphire and Diamond Band', category: 'rings', description: '9ct yellow gold' }), '');
+  });
+  test('a named piece\'s snippet opens with what it is, not its tagline', () => {
+    const d = BUILD.metaDescription({
+      name: 'Hera', category: 'rings',
+      description: 'Queen of gods.\n\nA pear-cut lab grown diamond set into a reworked vintage 9ct yellow gold ring.'
+    });
+    assert.ok(d.startsWith('9ct Yellow Gold Lab-grown Diamond Ring. A pear-cut'), d);
+    assert.ok(!d.includes('Queen of gods'), d);
+  });
+  test('a named piece described as lab-grown says so in its published title', () => {
+    for (const p of products) {
+      if (!BUILD.descriptorFor(p)) continue;
+      if (!/\blab[- ]grown\b|\blab\s+diamond/i.test(p.description || '')) continue;
+      const title = `${p.name} ${BUILD.descriptorFor(p)}`;
+      assert.match(title, /lab/i, `${p.slug}: lab-grown in the copy but not in the title`);
+    }
+  });
   test('related pieces exclude the piece itself and anything unlisted', () => {
     const anchor = products.find(p => API.isListed(p));
     const related = BUILD.relatedTo(anchor, products);

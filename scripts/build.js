@@ -853,6 +853,63 @@ function writeKeepsakeState(file, hasLive) {
   if (next !== html) fs.writeFileSync(file, next);
 }
 
+// The keepsake page's <title>, description and social tags, which differ by
+// state. The page used to say "Coming Soon" in all of them whatever was live,
+// and a <title> is what search results show, so the build writes them along
+// with the grid. While the collection is live the head also carries an
+// ItemList, as the shop's does, so answer engines can see what it holds.
+const KEEPSAKE_COPY = {
+  live: {
+    title: 'Keepsake Collection: Heirloom Gold & Diamond Jewellery | Robyn & Gold',
+    description: 'The Keepsake Collection from Robyn & Gold: our finest vintage gold and diamond pieces, chosen to be kept and handed on. Each one of a kind.',
+    social: 'Our finest vintage gold and diamond pieces, chosen to be kept and handed on. Each one of a kind.'
+  },
+  coming: {
+    title: 'Keepsake Collection — Coming Soon | Robyn & Gold',
+    description: 'The Keepsake Collection is coming soon to Robyn & Gold — a small gathering of our finest vintage gold and diamond pieces, chosen to be kept and handed on.',
+    social: 'A small gathering of our finest vintage gold and diamond pieces, chosen to be kept and handed on. Coming soon to Robyn & Gold.'
+  }
+};
+
+function writeKeepsakeHead(file, keepsakes) {
+  const copy = keepsakes.length ? KEEPSAKE_COPY.live : KEEPSAKE_COPY.coming;
+  const url = `${SITE}/pages/keepsake-collection.html`;
+  const ld = keepsakes.length ? `
+  <script type="application/ld+json">${JSON.stringify({
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    '@id': url,
+    name: 'Keepsake Collection',
+    url,
+    isPartOf: { '@type': 'WebSite', '@id': `${SITE}/#website`, name: 'Robyn & Gold', url: `${SITE}/` },
+    mainEntity: {
+      '@type': 'ItemList',
+      numberOfItems: keepsakes.length,
+      itemListElement: keepsakes.map((p, i) => ({
+        '@type': 'ListItem', position: i + 1, name: fullName(p),
+        url: `${SITE}/pages/product/${p.slug}.html`
+      }))
+    }
+  }).replace(/</g, '\\u003c')}</script>` : '';
+  let html = fs.readFileSync(file, 'utf8');
+  const next = [
+    ['keepsake-head', `
+  <title>${escapeHtml(copy.title)}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="${escapeHtml(copy.description)}" />${ld}
+  `],
+    ['keepsake-og', `
+  <meta property="og:title" content="${escapeHtml(copy.title)}" />
+  <meta property="og:description" content="${escapeHtml(copy.social)}" />
+  `],
+    ['keepsake-twitter', `
+  <meta name="twitter:title" content="${escapeHtml(copy.title)}" />
+  <meta name="twitter:description" content="${escapeHtml(copy.social)}" />
+  `]
+  ].reduce((h, [name, body]) => injectRegion(h, name, body), html);
+  if (next !== html) fs.writeFileSync(file, next);
+}
+
 // The shop's ItemList tells search and answer engines what the collection page
 // actually lists, which a JS-rendered grid can't.
 function shopItemListJsonLd(live) {
@@ -904,6 +961,8 @@ function injectPages(products) {
   writeRegion(INJECT_PAGES.keepsake, 'keepsake-coming-heading',
     keepsakes.length ? '' : '\n          <h1 class="visually-hidden">Keepsake collection</h1>\n          ');
   writeKeepsakeState(INJECT_PAGES.keepsake, keepsakes.length > 0);
+  writeKeepsakeHead(INJECT_PAGES.keepsake, keepsakes);
+
 
   return { live: live.length, sold: sold.length, featured: featured.length, keepsakes: keepsakes.length };
 }

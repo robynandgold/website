@@ -83,6 +83,59 @@ function deriveMaterial(name) {
   return undefined;
 }
 
+// Some pieces carry only a given name ("Hera", "Selene"), which tells a
+// search engine nothing about what the piece is. For those the <title>,
+// social titles, image alt text and the Product's `material` are qualified
+// with a plain description lifted from the copy, e.g. "Hera, 9ct Yellow Gold
+// Lab-grown Diamond Ring". A name that already says what it is (it carries a
+// metal, a carat or a kind of jewellery) is left exactly as written.
+const STONES = [
+  ['Lab-grown Diamond', /\blab[- ]grown\s+(?:[\w.-]+\s+){0,3}?diamonds?\b|\blab\s+diamonds?\b/i],
+  ['Aquamarine', /\baquamarines?\b/i],
+  ['Sapphire', /\bsapphires?\b/i],
+  ['Emerald', /\bemeralds?\b(?![- ]cut)/i],
+  ['Ruby', /\brub(?:y|ies)\b/i],
+  ['Spinel', /\bspinels?\b/i],
+  ['Tourmaline', /\btourmalines?\b/i],
+  ['Opal', /\bopals?\b/i],
+  ['Pearl', /\bpearls?\b/i],
+  ['Garnet', /\bgarnets?\b/i],
+  ['Amethyst', /\bamethysts?\b/i],
+  ['Diamond', /\bdiamonds?\b/i],
+];
+const CATEGORY_NOUN = { rings: 'Ring', bracelets: 'Bracelet', necklaces: 'Necklace', earrings: 'Earrings' };
+
+function titleCase(s) {
+  return s.replace(/\b([a-z])/g, c => c.toUpperCase()).replace(/(\d)Ct\b/g, '$1ct');
+}
+
+function descriptorFor(product) {
+  if (/\b\d+\s*ct\b|gold|platinum|silver|\b(?:ring|band|bracelet|necklace|pendant|earrings?)s?\b/i.test(product.name)) return '';
+  const text = String(product.description || '').replace(/\s+/g, ' ');
+  const metal = text.match(/\b(?:9|10|14|15|18|22|24)\s*ct\s+(?:(?:yellow|white|rose)(?:\s+and\s+(?:yellow|white|rose))?\s+)?gold\b/i)
+    || text.match(/\bplatinum\b/i);
+  const found = STONES
+    .map(([label, re]) => ({ label, at: text.search(re) }))
+    .filter(s => s.at >= 0);
+  // A lab-grown diamond is the diamond; don't also list a plain "Diamond".
+  const stones = (found.some(s => s.label === 'Lab-grown Diamond')
+    ? found.filter(s => s.label !== 'Diamond') : found)
+    .sort((a, b) => a.at - b.at)
+    .slice(0, 2)
+    .map(s => s.label);
+  const noun = CATEGORY_NOUN[product.category] || '';
+  const parts = [metal ? titleCase(metal[0].toLowerCase()) : '', stones.join(' and '), noun].filter(Boolean);
+  // A metal alone, or a noun alone, says too little to be worth adding.
+  return parts.length >= 2 ? parts.join(' ') : '';
+}
+
+// The name as it should read wherever a search engine or screen reader meets
+// it without the page around it.
+function fullName(product) {
+  const d = descriptorFor(product);
+  return d ? `${product.name}, ${d}` : product.name;
+}
+
 function priceValidUntil() {
   const d = new Date();
   d.setFullYear(d.getFullYear() + 1);
@@ -299,7 +352,8 @@ const SHIPPING_ZONES_SEO = [
 
 function productJsonLd(product, url) {
   const inStock = product.available !== false;
-  const material = deriveMaterial(product.name);
+  const descriptor = descriptorFor(product);
+  const material = deriveMaterial(product.name) || deriveMaterial(descriptor);
 
   const offer = {
     '@type': 'Offer',
@@ -418,7 +472,7 @@ function carouselMarkup(product) {
     }
     return `
             <div class="carousel-slide${activeClass}" data-index="${index}">
-              <img src="${escapeHtml(item.src)}" alt="${escapeHtml(product.name)} view ${index + 1}" width="1000" height="1000" onerror="this.style.display='none'" />
+              <img src="${escapeHtml(item.src)}" alt="${escapeHtml(fullName(product))}, view ${index + 1}" width="1000" height="1000" onerror="this.style.display='none'" />
             </div>`;
   }).join('');
 
@@ -561,7 +615,7 @@ function relatedTo(product, products) {
 
 function renderPage(product, { titleSuffix = '', related = [] } = {}) {
   const url = `${SITE}/pages/product/${product.slug}.html`;
-  const title = `${product.name}${titleSuffix} | Robyn & Gold`;
+  const title = `${fullName(product)}${titleSuffix} | Robyn & Gold`;
   const description = metaDescription(product);
   const image = (product.images && product.images[0]) ? SITE + product.images[0] : `${SITE}/images/homepage.png`;
   const availability = product.available === false ? 'oldsold' : 'instock';
@@ -797,14 +851,14 @@ function shopItemListJsonLd(live) {
     '@id': `${SITE}/pages/shop.html`,
     name: 'Vintage & Antique Diamond Rings',
     url: `${SITE}/pages/shop.html`,
-    isPartOf: { '@type': 'WebSite', name: 'Robyn & Gold', url: SITE },
+    isPartOf: { '@type': 'WebSite', '@id': `${SITE}/#website`, name: 'Robyn & Gold', url: `${SITE}/` },
     mainEntity: {
       '@type': 'ItemList',
       numberOfItems: live.length,
       itemListElement: live.map((p, i) => ({
         '@type': 'ListItem',
         position: i + 1,
-        name: p.name,
+        name: fullName(p),
         url: `${SITE}/pages/product/${p.slug}.html`
       }))
     }
@@ -886,7 +940,7 @@ if (require.main === module) main();
 
 module.exports = {
   isPubliclyLive, isScheduled, isListed, isSitemapEligible,
-  dropLabel, metaDescription, deriveMaterial, ukSize, relatedTo,
+  dropLabel, metaDescription, deriveMaterial, descriptorFor, ukSize, relatedTo,
   skuFor, SKU_MAX, SHIPPING_ZONES_SEO, setHidden, isReserved,
   homepagePicks, rotationWeek,
 };

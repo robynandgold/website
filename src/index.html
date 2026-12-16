@@ -28,7 +28,7 @@
     "@context": "https://schema.org",
     "@graph": [
       {
-        "@type": "Organization",
+        "@type": "OnlineStore",
         "@id": "https://robynandgold.com/#organization",
         "name": "Robyn & Gold",
         "url": "https://robynandgold.com",
@@ -36,24 +36,20 @@
           "@type": "ImageObject",
           "url": "https://robynandgold.com/images/rg-logo.png"
         },
+        "image": "https://robynandgold.com/images/homepage.png",
         "description": "Personally sourced vintage gold rings and jewellery from Ireland, each piece carefully assessed and prepared for its next chapter.",
+        "address": { "@type": "PostalAddress", "addressCountry": "IE" },
+        "areaServed": "Worldwide",
         "sameAs": ["https://www.instagram.com/robynandgold/"]
       },
       {
-        "@type": "LocalBusiness",
-        "@id": "https://robynandgold.com/#business",
+        "@type": "WebSite",
+        "@id": "https://robynandgold.com/#website",
         "name": "Robyn & Gold",
-        "url": "https://robynandgold.com",
-        "image": "https://robynandgold.com/images/homepage.png",
-        "description": "Personally sourced vintage gold rings and jewellery from Ireland, each piece carefully assessed and prepared for its next chapter.",
-        "address": {
-          "@type": "PostalAddress",
-          "addressCountry": "IE"
-        },
-        "currenciesAccepted": "EUR",
-        "paymentAccepted": "Credit Card, Debit Card, Apple Pay, Google Pay, Klarna",
-        "priceRange": "€€€",
-        "sameAs": ["https://www.instagram.com/robynandgold/"]
+        "alternateName": "Robyn and Gold",
+        "url": "https://robynandgold.com/",
+        "inLanguage": "en-IE",
+        "publisher": { "@id": "https://robynandgold.com/#organization" }
       }
     ]
   }

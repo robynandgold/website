@@ -2345,7 +2345,7 @@
     "keepsake": true,
     "category": "rings",
     "available": true,
-    "reserved": true,
+    "reserved": false,
     "dropAt": "",
     "previewDrop": true,
     "createdAt": "2026-11-29T18:25:45.480Z",

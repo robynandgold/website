@@ -2344,7 +2344,7 @@
     "featured": false,
     "keepsake": true,
     "category": "rings",
-    "available": true,
+    "available": false,
     "reserved": false,
     "dropAt": "",
     "previewDrop": true,
@@ -2357,7 +2357,8 @@
     ],
     "videos": [
       "/images/products/IMG_3904.mp4"
-    ]
+    ],
+    "soldAt": "2026-12-16T21:03:28.839Z"
   },
   {
     "id": "alcyone-b296p",
@@ -2658,7 +2659,7 @@
     "featured": false,
     "keepsake": false,
     "category": "rings",
-    "available": true,
+    "available": false,
     "reserved": false,
     "dropAt": "2026-12-14T19:30:00.000Z",
     "previewDrop": true,
@@ -2671,7 +2672,8 @@
     ],
     "videos": [
       "/images/products/IMG_4339.mp4"
-    ]
+    ],
+    "soldAt": "2026-12-16T21:03:28.839Z"
   },
   {
     "id": "18ct-yellow-gold-old-cut-diamond-panel-ring-r955v",

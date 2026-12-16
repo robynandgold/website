@@ -346,6 +346,14 @@ describe('build helpers', () => {
     assert.equal(BUILD.descriptorFor({ name: '18ct Yellow Gold Diamond Band', category: 'rings', description: 'x' }), '');
     assert.equal(BUILD.descriptorFor({ name: '9ct Bezel-set Sapphire and Diamond Band', category: 'rings', description: '9ct yellow gold' }), '');
   });
+  test('a named piece\'s snippet opens with what it is, not its tagline', () => {
+    const d = BUILD.metaDescription({
+      name: 'Hera', category: 'rings',
+      description: 'Queen of gods.\n\nA pear-cut lab grown diamond set into a reworked vintage 9ct yellow gold ring.'
+    });
+    assert.ok(d.startsWith('9ct Yellow Gold Lab-grown Diamond Ring. A pear-cut'), d);
+    assert.ok(!d.includes('Queen of gods'), d);
+  });
   test('a named piece described as lab-grown says so in its published title', () => {
     for (const p of products) {
       if (!BUILD.descriptorFor(p)) continue;

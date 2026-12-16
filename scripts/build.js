@@ -61,8 +61,19 @@ function formatPrice(price, currency = 'EUR') {
 }
 
 // Build a concise meta description (~155 chars) from the product copy.
+// For a piece with only a given name, the snippet opens with what the piece
+// is ("9ct Yellow Gold Lab-grown Diamond Ring.") in place of its one-line
+// tagline ("Queen of gods."), which would otherwise use up the space Google
+// shows. descriptorFor() is a function declaration, so hoisting covers it.
 function metaDescription(product) {
-  const base = (product.description || '').trim().replace(/\s+/g, ' ');
+  let base = (product.description || '').trim();
+  const descriptor = descriptorFor(product);
+  if (descriptor) {
+    const [first, ...rest] = base.split(/\n\s*\n/);
+    const isTagline = rest.length && first.length <= 60 && !/\d\s*ct\b|gold|diamond/i.test(first);
+    base = `${descriptor}. ${isTagline ? rest.join(' ') : base}`;
+  }
+  base = base.replace(/\s+/g, ' ');
   const suffix = ' Personally sourced vintage jewellery from Robyn & Gold, Ireland.';
   let desc = base;
   if (desc.length + suffix.length <= 158) {

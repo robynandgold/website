@@ -233,6 +233,22 @@
       border-radius: 4px; padding: 0.15rem 0.45rem; margin-left: 0.3rem; cursor: pointer;
     }
     .sales-add-cost:hover { background: rgba(198,168,120,0.3); }
+    /* "Sold, no cost yet": a buying price typed and saved in the row itself */
+    .nocost-list summary { cursor: pointer; }
+    .nocost-row { flex-wrap: wrap; row-gap: 0.4rem; }
+    .nocost-row .insights-name { flex: 1 1 auto; min-width: 0; }
+    .nocost-form { display: inline-flex; gap: 0.35rem; align-items: center; flex-shrink: 0; }
+    .nocost-form input {
+      width: 5.2rem; font: inherit; font-size: 0.8rem; padding: 0.2rem 0.4rem;
+      border: 1px solid var(--border); border-radius: 4px; background: #fff;
+    }
+    .nocost-save {
+      font: inherit; font-size: 0.66rem; text-transform: uppercase; letter-spacing: 0.1em;
+      color: #fff; background: #a07830; border: none; border-radius: 4px;
+      padding: 0.25rem 0.5rem; cursor: pointer;
+    }
+    .nocost-save:disabled { opacity: 0.5; cursor: default; }
+    .nocost-msg { font-size: 0.75rem; color: #a03030; }
     /* Small "open the live page" link beside a report row that opens the editor */
     .report-view { color: var(--muted); font-size: 0.8rem; text-decoration: none; flex-shrink: 0; }
     .report-view:hover { color: var(--ink); }
@@ -1406,6 +1422,26 @@
           <a class="report-view" href="/pages/product/${p.slug}.html" target="_blank" rel="noopener" title="Open the live page">↗</a>
         </div>`).join('')}` : '';
 
+      // Every sale still missing its buying price, with the price typed and
+      // saved right in the row. That goes straight to /api/costs, so filling
+      // in a backlog makes no catalogue commit and no deploy per piece.
+      const uncosted = dated.filter(p => costOf(p) === null);
+      const noCostBlock = costsStorage && uncosted.length ? `
+        <details class="nocost-list" id="nocost-list">
+          <summary class="sales-section-title" id="nocost-title">Sold, no cost yet (${uncosted.length})</summary>
+          ${uncosted.map(p => `
+          <div class="insights-row nocost-row" data-nocost="${p.slug}">
+            <button type="button" class="insights-name sales-edit-link" data-edit="${p.slug}" title="Edit this piece">${p.name}</button>
+            <span class="insights-views">${p.soldAt && !isNaN(Date.parse(p.soldAt))
+              ? new Date(p.soldAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: '2-digit' })
+              : 'Pre-launch'} · ${money(p.price)}</span>
+            <form class="nocost-form" data-slug="${p.slug}">
+              <input type="number" min="0" step="1" inputmode="decimal" placeholder="Paid €" aria-label="What you paid for ${p.name}" required />
+              <button type="submit" class="nocost-save">Save</button>
+            </form>
+          </div>`).join('')}
+        </details>` : '';
+
       // Pieces that have been listed longest without selling — the ones worth
       // a fresh photo, a repost or a rethink on price.
       const ageing = live
@@ -1436,7 +1472,7 @@
       const costNote = !costsStorage
         ? ' Buying prices need the views database bound to save.'
         : costed.length < dated.length
-          ? ` Profit covers the ${costed.length} of ${dated.length} sold ${dated.length === 1 ? 'piece' : 'pieces'} with a recorded buying price. Click a sale to open it in the editor, or "Add cost" to go straight to its buying price, and the figure fills in.`
+          ? ` Profit covers the ${costed.length} of ${dated.length} sold ${dated.length === 1 ? 'piece' : 'pieces'} with a recorded buying price. Type the rest into "Sold, no cost yet" above and the figure fills in.`
           : '';
 
       body.innerHTML = `
@@ -1446,6 +1482,7 @@
         ${bars}
         <p class="sales-section-title">Recent sales</p>
         ${recent}
+        ${noCostBlock}
         ${profitBlock}
         ${ageingBlock}
         <p class="sales-note">
@@ -1458,9 +1495,48 @@
       body.querySelectorAll('[data-edit]').forEach(el =>
         el.addEventListener('click', () => openInEditor(el.dataset.edit, el.dataset.cost === '1')));
 
+      body.querySelectorAll('.nocost-form').forEach(form =>
+        form.addEventListener('submit', e => { e.preventDefault(); saveNoCost(form); }));
+
       // Loaded after the rest so a slow Stripe call never holds up the page.
       renderAbandoned(products);
       if (ageing.length) fillAgeingViews();
+    }
+
+    // Saves one buying price from the "Sold, no cost yet" list and takes the
+    // row away. The tiles above catch up the next time the tab is opened.
+    async function saveNoCost(form) {
+      const slug = form.dataset.slug;
+      const input = form.querySelector('input');
+      const btn = form.querySelector('button');
+      const cost = parseFloat(input.value);
+      const row = form.closest('.nocost-row');
+      const fail = text => {
+        let msg = row.querySelector('.nocost-msg');
+        if (!msg) { msg = document.createElement('span'); msg.className = 'nocost-msg'; row.appendChild(msg); }
+        msg.textContent = text;
+      };
+      if (!isFinite(cost) || cost < 0) { fail('Enter a number'); return; }
+      const pw = sessionStorage.getItem(PW_KEY);
+      if (!pw) { fail('Sign in again'); return; }
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/costs', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pw, slug, cost }),
+        });
+        if (!res.ok) throw new Error('save failed');
+        costsBySlug[slug] = cost;
+        row.remove();
+        const left = document.querySelectorAll('#nocost-list .nocost-row').length;
+        const title = document.getElementById('nocost-title');
+        if (left) title.textContent = `Sold, no cost yet (${left})`;
+        else document.getElementById('nocost-list').remove();
+      } catch (e) {
+        btn.disabled = false;
+        fail('Not saved, try again');
+      }
     }
 
     // Puts 30-day view counts beside each "Longest waiting" piece, so interest

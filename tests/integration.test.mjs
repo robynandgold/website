@@ -918,6 +918,37 @@ describe('the admin page', () => {
     await page.close();
   });
 
+  test('"Sold, no cost yet" lists every uncosted sale and saves a price in place', { skip: skip() }, async () => {
+    const { page } = await openEditPicker();
+    const sold = products.filter(p => p.available === false);
+    const costed = sold[0];
+    const saved = [];
+    await page.route('**/api/costs', async route => {
+      const body = JSON.parse(route.request().postData() || '{}');
+      if (body.slug !== undefined) saved.push(body);
+      await route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify(body.slug !== undefined ? { ok: true } : { costs: { [costed.slug]: 100 } }),
+      });
+    });
+    await page.evaluate(() => { sessionStorage.setItem(PW_KEY, 'test'); switchMode('sales'); });
+    await page.waitForSelector('#nocost-list');
+
+    const listed = await page.$$eval('#nocost-list .nocost-row', els => els.map(e => e.dataset.nocost));
+    assert.equal(listed.length, sold.length - 1, 'not every uncosted sale is listed');
+    assert.ok(!listed.includes(costed.slug), 'a sale with a buying price is still listed');
+    assert.equal(await page.textContent('#nocost-title'), `Sold, no cost yet (${sold.length - 1})`);
+
+    const target = listed[0];
+    await page.click('#nocost-title');
+    await page.fill(`.nocost-form[data-slug="${target}"] input`, '250');
+    await page.click(`.nocost-form[data-slug="${target}"] .nocost-save`);
+    await page.waitForSelector(`[data-nocost="${target}"]`, { state: 'detached' });
+    assert.deepEqual(saved, [{ password: 'test', slug: target, cost: 250 }]);
+    assert.equal(await page.textContent('#nocost-title'), `Sold, no cost yet (${sold.length - 2})`);
+    await page.close();
+  });
+
   test('Most viewed sits on the Insights tab, and its rows open the editor', { skip: skip() }, async () => {
     const { page, copy } = await openEditPicker();
     const live = copy.find(p => p.available !== false);

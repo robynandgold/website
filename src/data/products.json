@@ -30,8 +30,12 @@
     "price": 875,
     "currency": "EUR",
     "featured": false,
+    "keepsake": false,
     "category": "rings",
     "available": false,
+    "reserved": false,
+    "dropAt": "",
+    "previewDrop": true,
     "createdAt": "2026-06-13T14:24:13+01:00",
     "images": [
       "/images/products/IMG_8567.jpeg",

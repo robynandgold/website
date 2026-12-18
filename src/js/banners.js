@@ -65,6 +65,52 @@
     render();
   }
 
+  /**
+   * How this shopper first found the site, for the admin Insights tab.
+   *
+   * Lives here because this is the one script every page loads, so the
+   * first page someone lands on, whichever it is, gets to record it.
+   * Stored on the shopper's own device, never in a cookie: the referring
+   * site's host name only (never the page or search terms), any utm_ tags on
+   * the link, and the time. The first visit wins and is kept for 90 days; it
+   * leaves the device only with a checkout (stripe-integration.js), where the
+   * Worker copies it into the Stripe session.
+   */
+  const SOURCE_KEY = 'rg_source';
+  const SOURCE_DAYS = 90;
+  const OWN_HOSTS = /(^|\.)robynandgold\.com$|(^|\.)stripe\.com$|^localhost$|^127\.0\.0\.1$/;
+
+  function readSource() {
+    try {
+      const v = JSON.parse(localStorage.getItem(SOURCE_KEY) || 'null');
+      if (v && Number(v.at) && Date.now() - Number(v.at) < SOURCE_DAYS * 86400000) return v;
+    } catch (e) { /* storage blocked or corrupt: treat as none */ }
+    return null;
+  }
+
+  function rememberSource() {
+    try {
+      if (readSource()) return;
+      let ref = '';
+      try {
+        const host = document.referrer ? new URL(document.referrer).hostname.toLowerCase() : '';
+        if (host && host !== location.hostname && !OWN_HOSTS.test(host)) ref = host;
+      } catch (e) { /* unparseable referrer */ }
+      const params = new URLSearchParams(location.search);
+      const tag = name => (params.get(name) || '').trim().toLowerCase().slice(0, 60);
+      localStorage.setItem(SOURCE_KEY, JSON.stringify({
+        ref,
+        utm_source: tag('utm_source'),
+        utm_medium: tag('utm_medium'),
+        utm_campaign: tag('utm_campaign'),
+        at: Date.now(),
+      }));
+    } catch (e) { /* no storage: the sale shows as "Not recorded" */ }
+  }
+
+  rememberSource();
+  window.RGSource = { get: readSource };
+
   // Exposed only so the test suite can check this file's sale rule against the
   // other two copies of it.
   window.BannersInternal = { saleRunning };

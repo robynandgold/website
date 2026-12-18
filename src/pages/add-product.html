@@ -1403,6 +1403,7 @@
         return `
         <div class="insights-row">
           <button type="button" class="insights-name sales-edit-link" data-edit="${p.slug}" title="Edit this piece">${p.name}</button>
+          <span class="insights-views-sub" data-source-for="${p.slug}"></span>
           <span class="insights-views">${when} · ${money(p.price)}${made}</span>
         </div>`;
       }).join('');
@@ -1482,6 +1483,7 @@
         ${bars}
         <p class="sales-section-title">Recent sales</p>
         ${recent}
+        <div id="sources-block"></div>
         ${noCostBlock}
         ${profitBlock}
         ${ageingBlock}
@@ -1500,6 +1502,7 @@
 
       // Loaded after the rest so a slow Stripe call never holds up the page.
       renderAbandoned(products);
+      renderSources(products);
       if (ageing.length) fillAgeingViews();
     }
 
@@ -1637,6 +1640,94 @@
         </p>`;
       block.querySelectorAll('[data-edit]').forEach(el =>
         el.addEventListener('click', () => openInEditor(el.dataset.edit, false)));
+    }
+
+    // ── Where buyers found us ─────────────────────────────────────
+    // Each checkout carries how that shopper first reached the site (the
+    // referring site or the utm tag on the link), read back from Stripe via
+    // /api/sources. Sales before tracking began, and DM payment links, have
+    // nothing to show and are counted as "Not recorded" rather than guessed.
+    async function renderSources(products) {
+      const block = document.getElementById('sources-block');
+      if (!block) return;
+      const pw = sessionStorage.getItem(PW_KEY);
+      if (!pw) return;
+
+      let rows = [];
+      try {
+        const res = await fetch('/api/sources', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: pw, days: 365 }),
+        });
+        if (!res.ok) return;
+        rows = (await res.json()).rows || [];
+      } catch (e) { return; }
+      if (!rows.length) return;
+
+      const bySlug = {};
+      products.forEach(p => { if (p && p.id) bySlug[p.id] = p; });
+
+      // Beside each recent sale: "via Instagram". The newest sale of a piece
+      // wins (Stripe lists newest first).
+      const viaFor = {};
+      rows.forEach(r => r.ids.forEach(id => { if (!viaFor[id]) viaFor[id] = r; }));
+      document.querySelectorAll('#sales-body [data-source-for]').forEach(el => {
+        const r = viaFor[el.dataset.sourceFor];
+        if (r && r.tracked) {
+          el.textContent = r.source === 'Direct' ? 'Direct visit' : `via ${r.source}`;
+          el.title = [r.medium, r.campaign && `campaign: ${r.campaign}`,
+            r.daysToBuy !== null && (r.daysToBuy === 0 ? 'bought the day they found us' : `bought ${r.daysToBuy} days after first visit`)]
+            .filter(Boolean).join(' · ');
+        }
+      });
+
+      const tracked = rows.filter(r => r.tracked);
+      const untracked = rows.length - tracked.length;
+      if (!tracked.length) {
+        block.innerHTML = `
+          <p class="sales-section-title">Where buyers found us</p>
+          <p class="sales-note" style="margin-top:0;">
+            Nothing recorded yet. From now on each online sale shows where that buyer first
+            came from. ${rows.length} earlier ${rows.length === 1 ? 'sale was' : 'sales were'} before tracking began.
+          </p>`;
+        return;
+      }
+
+      const groups = {};
+      tracked.forEach(r => {
+        const g = groups[r.source] || (groups[r.source] = { source: r.source, medium: r.medium, n: 0, value: 0, days: [], pieces: [] });
+        g.n++;
+        g.value += Number(r.amount) || 0;
+        if (r.daysToBuy !== null) g.days.push(r.daysToBuy);
+        r.ids.forEach(id => g.pieces.push(bySlug[id] ? bySlug[id].name : prettifySlug(id)));
+      });
+      const list = Object.values(groups).sort((a, b) => b.n - a.n || b.value - a.value);
+      const median = a => {
+        if (!a.length) return null;
+        const s = a.slice().sort((x, y) => x - y);
+        return s[Math.floor(s.length / 2)];
+      };
+
+      block.innerHTML = `
+        <p class="sales-section-title">Where buyers found us · last 12 months</p>
+        ${list.map(g => {
+          const m = median(g.days);
+          const wait = m === null ? '' : m === 0 ? ' · same day' : ` · ${m} ${m === 1 ? 'day' : 'days'} to buy`;
+          return `
+        <div class="insights-row" title="${g.pieces.join(', ').replace(/"/g, '&quot;')}">
+          <span class="insights-name">${g.source}</span>
+          <span class="insights-views-sub">${g.medium}</span>
+          <span class="insights-views">${g.n} ${g.n === 1 ? 'sale' : 'sales'} · ${money(g.value)}${wait}</span>
+        </div>`;
+        }).join('')}
+        <p class="sales-note" style="margin-top:0.9rem;padding-top:0.7rem;">
+          Where each buyer first landed on the site, up to 90 days before they paid. Amounts are
+          what Stripe took, postage included. "Direct" means no link was passed on: typed in, a
+          bookmark, or an app such as WhatsApp that hides it. Add <code>?utm_source=instagram</code>
+          to a link you share and it is named here even when the app hides it.
+          ${untracked ? `${untracked} ${untracked === 1 ? 'sale' : 'sales'} in this period ${untracked === 1 ? 'was' : 'were'} before tracking began, so ${untracked === 1 ? 'isn\'t' : 'aren\'t'} counted.` : ''}
+        </p>`;
     }
 
     // ── Site-wide sale ────────────────────────────────────────────

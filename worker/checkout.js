@@ -13,6 +13,7 @@ import {
   resolveShippingCountry,
   shippingOptionsForCountry,
 } from './shipping.js';
+import { cleanTouch, touchMetadata } from './sources.js';
 
 const GH_OWNER = 'robynandgold';
 const GH_REPO = 'website';
@@ -133,7 +134,7 @@ export async function handleCheckout(request, env) {
   });
 
   try {
-    const { items, successUrl, cancelUrl, shippingCountry } = await request.json();
+    const { items, successUrl, cancelUrl, shippingCountry, source } = await request.json();
 
     if (!items || !Array.isArray(items) || items.length === 0) {
       return json({ error: 'No items provided' }, 400);
@@ -250,6 +251,10 @@ export async function handleCheckout(request, env) {
         // What the postage was quoted against, so a mismatch alert can be
         // traced back to what the shopper was actually shown.
         ...(destination ? { quoted_for: destination } : {}),
+        // How the buyer first found the shop (referring site, utm tags, day),
+        // for the admin Insights tab. Cleaned to plain host names and short
+        // tags, and never used for anything that touches the price.
+        ...touchMetadata(cleanTouch(source)),
       },
     });
 

@@ -52,6 +52,9 @@ async function initiateCheckout() {
       body: JSON.stringify({
         items: cartItems,
         shippingCountry,
+        // How this shopper first found the site, kept by banners.js. Only
+        // read back in the admin Insights tab.
+        source: (window.RGSource && window.RGSource.get()) || undefined,
         successUrl: `${window.location.origin}/pages/success.html`,
         cancelUrl: `${window.location.origin}/pages/cart.html`
       })

@@ -11,6 +11,7 @@ import { handleAbandoned } from './abandoned.js';
 import { handlePromos } from './promos.js';
 import { handleShipping } from './shipping-api.js';
 import { handleHint } from './hint.js';
+import { handleSources } from './sources-api.js';
 
 const methodNotAllowed = () =>
   new Response(JSON.stringify({ error: 'Method not allowed' }), {
@@ -29,6 +30,7 @@ const routes = {
   '/api/abandoned': handleAbandoned,
   '/api/promos': handlePromos,
   '/api/hint': handleHint,
+  '/api/sources': handleSources,
 };
 
 // Endpoints that only read, and are therefore fetched with GET.

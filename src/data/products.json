@@ -2561,8 +2561,8 @@
     "keepsake": false,
     "category": "rings",
     "available": true,
-    "reserved": false,
-    "dropAt": "2026-12-14T19:30:00.000Z",
+    "reserved": true,
+    "dropAt": "",
     "previewDrop": true,
     "createdAt": "2026-12-13T16:24:54.207Z",
     "images": [

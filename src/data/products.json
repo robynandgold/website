@@ -31,7 +31,7 @@
     "currency": "EUR",
     "featured": false,
     "category": "rings",
-    "available": true,
+    "available": false,
     "createdAt": "2026-06-13T14:24:13+01:00",
     "images": [
       "/images/products/IMG_8567.jpeg",
@@ -40,7 +40,8 @@
     "videos": [
       "/images/products/IMG_8594.mp4",
       "/images/products/IMG_8450.mp4"
-    ]
+    ],
+    "soldAt": "2026-12-18T10:25:36.589Z"
   },
   {
     "id": "18ct-yellow-gold-diamond-five-stone-ring-zawc3",

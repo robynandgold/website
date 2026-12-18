@@ -53,13 +53,26 @@ export function loadProductsApi() {
  * The file renders on load, so the stubs below have to absorb a render that
  * finds neither a sale nor a postage table.
  */
-export function loadBanners() {
+export function loadBanners(visit = {}) {
+  const store = new Map(Object.entries(visit.stored || {}));
   const sandbox = {
     console,
     fetch: async () => ({ ok: false }),          // no network in unit tests
     Promise,
+    URL,
+    URLSearchParams,
+    // Only present when a test asks about the first-touch note; without it the
+    // capture must fail quietly, as it would with storage blocked.
+    ...(visit.stored ? {
+      localStorage: {
+        getItem: k => (store.has(k) ? store.get(k) : null),
+        setItem: (k, v) => { store.set(k, String(v)); },
+      },
+    } : {}),
+    location: { hostname: visit.hostname || 'robynandgold.com', search: visit.search || '' },
     window: {},
     document: {
+      referrer: visit.referrer || '',
       readyState: 'complete',
       addEventListener: () => {},
       querySelector: () => null,
@@ -73,6 +86,7 @@ export function loadBanners() {
     filename: 'banners.js',
   });
   if (!sandbox.window.BannersInternal) throw new Error('banners.js did not expose BannersInternal');
+  if (visit.stored) return { RGSource: sandbox.window.RGSource, store };
   return sandbox.window.BannersInternal;
 }
 

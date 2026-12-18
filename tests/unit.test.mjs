@@ -20,6 +20,7 @@ import {
   shippingOptionsForCountry,
   shippingTable,
 } from '../worker/shipping.js';
+import { cleanTouch, touchMetadata, touchFromMetadata, classifySource } from '../worker/sources.js';
 import {
   catalogue, saleConfig, loadProductsApi, loadBuild, loadBanners, priceCases, read, SRC,
 } from './helpers.mjs';
@@ -1034,5 +1035,88 @@ describe('drop a hint (/api/hint)', async () => {
       assert.equal(res.status, 200);
       assert.equal(sent.length, 0);
     });
+  });
+});
+
+describe('where buyers found the shop', () => {
+  const DAY = 86400000;
+  const touch = (over = {}) => cleanTouch({ at: Date.now() - DAY, ...over });
+
+  test('the first page a shopper lands on remembers the referring site, host only', () => {
+    const { RGSource } = loadBanners({
+      stored: {}, referrer: 'https://www.google.ie/search?q=vintage+ring', search: '',
+    });
+    const v = RGSource.get();
+    assert.equal(v.ref, 'www.google.ie');
+    assert.ok(!JSON.stringify(v).includes('vintage'), 'search terms must never be kept');
+  });
+
+  test('utm tags are kept, and a later visit does not overwrite the first', () => {
+    const first = loadBanners({ stored: {}, search: '?utm_source=Instagram&utm_campaign=bio' });
+    assert.equal(first.RGSource.get().utm_source, 'instagram');
+    const again = loadBanners({
+      stored: Object.fromEntries(first.store), referrer: 'https://www.bing.com/',
+    });
+    assert.equal(again.RGSource.get().utm_source, 'instagram');
+    assert.equal(again.RGSource.get().ref, '');
+  });
+
+  test('moving between our own pages or back from Stripe is not a source', () => {
+    for (const referrer of ['https://robynandgold.com/pages/shop.html', 'https://checkout.stripe.com/c/pay/x']) {
+      assert.equal(loadBanners({ stored: {}, referrer }).RGSource.get().ref, '', referrer);
+    }
+  });
+
+  test('a note older than 90 days is replaced', () => {
+    const old = JSON.stringify({ ref: 'www.bing.com', at: Date.now() - 91 * DAY });
+    const { RGSource } = loadBanners({ stored: { rg_source: old }, referrer: 'https://l.instagram.com/' });
+    assert.equal(RGSource.get().ref, 'l.instagram.com');
+  });
+
+  test('checkout sends the note', () => {
+    assert.match(read('js', 'stripe-integration.js'), /RGSource/);
+  });
+
+  test('the Worker keeps only clean fields and refuses junk', () => {
+    assert.equal(cleanTouch(null), null);
+    assert.equal(cleanTouch({ ref: 'x.com' }), null, 'no time, no touch');
+    assert.equal(cleanTouch({ at: Date.now() - 500 * DAY }), null, 'too old');
+    const t = cleanTouch({ ref: 'evil.com/<script>', utm_source: 'x'.repeat(200), at: Date.now() });
+    assert.equal(t.ref, '');
+    assert.equal(t.utmSource, '');
+  });
+
+  test('metadata round-trips through Stripe and fits its limits', () => {
+    const t = touch({ ref: 'l.instagram.com', utm_source: 'ig', utm_campaign: 'xmas' });
+    const md = touchMetadata(t);
+    for (const [k, v] of Object.entries(md)) {
+      assert.ok(k.length <= 40 && String(v).length <= 500, k);
+    }
+    assert.deepEqual(touchFromMetadata(md), t);
+    assert.deepEqual(touchMetadata(null), {});
+    assert.equal(touchFromMetadata({ product_ids: 'a' }), null);
+  });
+
+  test('sources are named sensibly', () => {
+    const cases = [
+      [touch({ ref: 'www.google.ie' }), 'Google', 'Search'],
+      [touch({ ref: 'gemini.google.com' }), 'Gemini', 'AI assistant'],
+      [touch({ ref: 'l.instagram.com' }), 'Instagram', 'Social'],
+      [touch({ ref: 'lm.facebook.com' }), 'Facebook', 'Social'],
+      [touch({ ref: 'chatgpt.com' }), 'ChatGPT', 'AI assistant'],
+      [touch({ ref: 'www.perplexity.ai' }), 'Perplexity', 'AI assistant'],
+      [touch({ ref: 'pin.it' }), 'Pinterest', 'Social'],
+      [touch({ ref: 'www.irishtimes.com' }), 'irishtimes.com', 'Referral'],
+      [touch({}), 'Direct', 'Direct'],
+      [touch({ ref: 'www.google.com', utm_source: 'hint' }), 'Drop a hint email', 'Email'],
+      [touch({ utm_source: 'ig' }), 'Instagram', 'Social'],
+      [touch({ utm_source: 'some-blog', utm_medium: 'email' }), 'Some-Blog', 'Email'],
+      [null, 'Not recorded', ''],
+    ];
+    for (const [t, source, medium] of cases) {
+      const got = classifySource(t);
+      assert.equal(got.source, source, JSON.stringify(t));
+      assert.equal(got.medium, medium, JSON.stringify(t));
+    }
   });
 });

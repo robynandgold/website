@@ -296,6 +296,14 @@ dashboard or ask, rather than claiming a deploy is live.
   listing. So no page may claim the shop's diamonds are natural across the
   board — in its copy or its meta description — without "unless otherwise
   stated"; a security test fails on it.
+- Where a buyer found the shop: `banners.js` (the one script on every page)
+  keeps a first-touch note in `localStorage` (`rg_source`: referrer host,
+  utm tags, time; 90 days), checkout sends it, `worker/checkout.js` copies it
+  into the Stripe session metadata (`src_*`), and `/api/sources` reads it back
+  off completed sessions for the Insights tab. Labels ("Instagram", "Google")
+  are worked out at read time in `worker/sources.js`, so improving them
+  relabels past sales. The Terms "How you found us" paragraph describes it:
+  change both together.
 - On the homepage the phone's floating "Explore the collection" stays hidden
   until the hero's own button has scrolled off the top, and is checked on
   every scroll (an IntersectionObserver misses a jump back to the top, which

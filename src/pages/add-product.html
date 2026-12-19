@@ -340,6 +340,12 @@
     .product-pick-info { flex: 1; min-width: 0; }
     .product-pick-name { font-size: 0.88rem; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     .product-pick-meta { font-size: 0.75rem; color: var(--muted); margin-top: 0.1rem; }
+    .edit-headline {
+      display: block; width: 100%; max-width: 260px; aspect-ratio: 3 / 4;
+      object-fit: cover; border-radius: var(--radius-md); background: #e8e0d4;
+      margin: 0 auto 1.4rem;
+    }
+    .edit-headline[hidden] { display: none; }
     .media-entry.existing { border-style: dashed; }
     .media-entry.existing .media-path::before { content: 'Saved · '; }
     .btn-delete-product {
@@ -502,6 +508,10 @@
 
         <!-- Form -->
         <div class="form-card" id="form-card">
+
+          <!-- Headline photo of the piece being edited, so it's obvious which
+               ring is open. Filled in by loadProductForEdit(); hidden otherwise. -->
+          <img class="edit-headline" id="edit-headline" alt="" hidden />
 
           <div class="form-grid" style="margin-bottom:1.4rem;">
             <div class="field full">
@@ -2255,6 +2265,15 @@
       document.getElementById('form-card').style.display = '';
       document.getElementById('edit-hint').style.display = 'none';
       document.getElementById('danger-zone').style.display = 'block';
+      const headline = document.getElementById('edit-headline');
+      if (product.images?.[0]) {
+        headline.src = '..' + product.images[0];
+        headline.alt = product.name || '';
+        headline.hidden = false;
+      } else {
+        headline.hidden = true;
+        headline.removeAttribute('src');
+      }
       document.getElementById('f-name').value = product.name || '';
       document.getElementById('f-slug').value = product.slug || '';
       document.getElementById('f-description').value = product.description || '';
@@ -2710,6 +2729,9 @@
     }
 
     function clearForm() {
+      const headline = document.getElementById('edit-headline');
+      headline.hidden = true;
+      headline.removeAttribute('src');
       ['f-name', 'f-slug', 'f-description', 'f-size', 'f-price', 'f-cost'].forEach(id => {
         document.getElementById(id).value = '';
       });

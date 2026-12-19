@@ -2785,5 +2785,31 @@
     "videos": [
       "/images/products/IMG_4340.mp4"
     ]
+  },
+  {
+    "id": "9ct-gold-sapphire-diamond-trilogy-band-g3cr5",
+    "name": "9ct Gold Sapphire & Diamond Trilogy Band",
+    "slug": "9ct-gold-sapphire-diamond-trilogy-band-g3cr5",
+    "description": "A striking 9ct yellow gold band featuring a trio of beautifully faceted, teal-blue sapphires, framed on either side by delicate rows of sparkling diamonds set in white gold. \n\nThe broad, highly polished gold band lends this piece a wonderfully bold, sculptural silhouette, whilst the rich blue sapphires provide a beautiful contrast against the warmth of the yellow gold. A sophisticated statement piece with just the right balance of vintage charm and contemporary elegance. Beautiful worn alone or styled alongside your favourite gold pieces.\n\n3.9g",
+    "size": "UK N½ · US 7",
+    "price": 485,
+    "currency": "EUR",
+    "featured": false,
+    "keepsake": false,
+    "category": "rings",
+    "available": true,
+    "reserved": false,
+    "dropAt": "",
+    "previewDrop": true,
+    "createdAt": "2026-12-19T13:37:06.598Z",
+    "images": [
+      "/images/products/IMG_4592.jpeg",
+      "/images/products/IMG_4590.jpeg",
+      "/images/products/IMG_4589.jpeg",
+      "/images/products/IMG_4587.jpeg"
+    ],
+    "videos": [
+      "/images/products/IMG_4576.mp4"
+    ]
   }
 ]

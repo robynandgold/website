@@ -12,6 +12,7 @@ import { handlePromos } from './promos.js';
 import { handleShipping } from './shipping-api.js';
 import { handleHint } from './hint.js';
 import { handleSources } from './sources-api.js';
+import { shortLinkRedirect } from './short-links.js';
 
 const methodNotAllowed = () =>
   new Response(JSON.stringify({ error: 'Method not allowed' }), {
@@ -53,6 +54,10 @@ export default {
       if (request.method !== 'POST') return methodNotAllowed();
       return handler(request, env);
     }
+
+    // Short addresses such as /ig (the Instagram bio link).
+    const shortLink = shortLinkRedirect(request);
+    if (shortLink) return shortLink;
 
     // Not an API route — serve the static site from src/.
     return env.ASSETS.fetch(request);

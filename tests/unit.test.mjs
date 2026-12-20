@@ -1144,3 +1144,43 @@ describe('where buyers found the shop', () => {
     }
   });
 });
+
+describe('short links (/ig for the Instagram bio)', async () => {
+  const { SHORT_LINKS, shortLinkRedirect } = await import('../worker/short-links.js');
+  const get = p => shortLinkRedirect(new Request('https://robynandgold.com' + p));
+
+  test('/ig forwards to the homepage tagged as Instagram', () => {
+    const res = get('/ig');
+    assert.equal(res.status, 302);
+    const to = new URL(res.headers.get('Location'));
+    assert.equal(to.origin, 'https://robynandgold.com');
+    assert.equal(to.pathname, '/');
+    assert.equal(to.searchParams.get('utm_source'), 'instagram');
+    assert.equal(res.headers.get('X-Robots-Tag'), 'noindex');
+  });
+
+  test('a trailing slash or capitals still work', () => {
+    for (const p of ['/ig/', '/IG', '/Ig/']) assert.equal(get(p)?.status, 302, p);
+  });
+
+  test('every other path is left to the static site', () => {
+    for (const p of ['/', '/igloo', '/pages/shop.html', '/api/shipping']) assert.equal(get(p), null, p);
+  });
+
+  test('Insights credits the tag each short link adds', () => {
+    for (const target of Object.values(SHORT_LINKS)) {
+      const source = new URL(target, 'https://x').searchParams.get('utm_source');
+      assert.ok(source, target);
+      assert.equal(classifySource(cleanTouch({ utm_source: source, at: Date.now() })).source, 'Instagram', target);
+    }
+  });
+
+  test('no static file shadows a short link, and none is in the sitemap', () => {
+    const sitemap = readFileSync(path.join(SRC, 'sitemap.xml'), 'utf8');
+    for (const p of Object.keys(SHORT_LINKS)) {
+      assert.ok(!existsSync(path.join(SRC, p)), p);
+      assert.ok(!existsSync(path.join(SRC, p + '.html')), p);
+      assert.ok(!sitemap.includes('robynandgold.com' + p + '<'), p);
+    }
+  });
+});

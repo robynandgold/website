@@ -554,6 +554,30 @@ describe('the band above the header', () => {
     }
   });
 
+  test('the notice band shows only with a message, inside its window', () => {
+    const now = Date.UTC(2026, 11, 20, 12, 0, 0);
+    const cases = [
+      ['no file', null, false],
+      ['empty message', { message: '  ', startsAt: '', endsAt: '' }, false],
+      ['open-ended', { message: 'Hi', startsAt: '', endsAt: '' }, true],
+      ['not started', { message: 'Hi', startsAt: '2026-12-21T00:00:00Z', endsAt: '' }, false],
+      ['started', { message: 'Hi', startsAt: '2026-12-20T00:00:00Z', endsAt: '' }, true],
+      ['ended', { message: 'Hi', startsAt: '', endsAt: '2026-12-20T12:00:00Z' }, false],
+      ['before its end', { message: 'Hi', startsAt: '', endsAt: '2027-01-04T00:00:00Z' }, true],
+    ];
+    for (const [label, notice, expect] of cases) {
+      assert.equal(BANNERS.noticeRunning(notice, now), expect, label);
+    }
+  });
+
+  test('notice.json is well formed', () => {
+    const notice = JSON.parse(read('data', 'notice.json'));
+    assert.equal(typeof notice.message, 'string');
+    for (const key of ['startsAt', 'endsAt']) {
+      assert.ok(!notice[key] || !isNaN(Date.parse(notice[key])), `notice.json ${key} is not a date`);
+    }
+  });
+
   test('every hand-written page loads it', () => {
     const pages = [
       'index.html', 'pages/about.html', 'pages/archive.html', 'pages/care.html',

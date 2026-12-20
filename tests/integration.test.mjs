@@ -697,6 +697,27 @@ describe('a running sale', () => {
   });
 });
 
+describe('the notice band', () => {
+  const notice = { message: 'Shipping resumes soon.', startsAt: '', endsAt: new Date(Date.now() + 86400e3).toISOString() };
+
+  test('shows its message, below a running sale', { skip: skip() }, async () => {
+    const sale = { percent: 20, label: 'Test sale', startsAt: '', endsAt: new Date(Date.now() + 86400e3).toISOString() };
+    const page = await visit('/pages/shop.html', { routes: { '/data/sale.json': sale, '/data/notice.json': notice } });
+    await page.waitForSelector('.notice-banner');
+    assert.equal(await page.$eval('.notice-banner', e => e.textContent), notice.message);
+    const order = await page.$$eval('body > .sale-banner, body > .notice-banner', els => els.map(e => e.className));
+    assert.deepEqual(order, ['sale-banner', 'notice-banner']);
+    await page.close();
+  });
+
+  test('takes itself down after its end', { skip: skip() }, async () => {
+    const ended = { ...notice, endsAt: new Date(Date.now() - 1000).toISOString() };
+    const page = await visit('/pages/shop.html', { routes: { '/data/notice.json': ended } });
+    assert.equal(await page.$('.notice-banner'), null);
+    await page.close();
+  });
+});
+
 describe('the keepsake collection', () => {
   test('shows the coming-soon card or the grid, never both', { skip: skip() }, async () => {
     const page = await visit('/pages/keepsake-collection.html');

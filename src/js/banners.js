@@ -2,9 +2,13 @@
  * BANNERS.JS — the band above the header
  * ======================================
  *
- * One band, shown while a sale is running and read from the same `sale.json`
- * the shop and the Worker price from, so there is no claim written down here
- * to go stale.
+ * Up to two bands:
+ *
+ *  - the sale band, shown while a sale is running and read from the same
+ *    `sale.json` the shop and the Worker price from, so there is no claim
+ *    written down here to go stale;
+ *  - the notice band, a plain message from `notice.json` (e.g. a holiday
+ *    shipping pause) with its own start and end, so it takes itself down.
  *
  * This file is loaded by every page (and by the generated product pages via
  * the build template), so the markup lives here once rather than in each
@@ -38,12 +42,29 @@
     return true;
   }
 
-  function show(className, html) {
-    if (document.querySelector('.sale-banner')) return;
+  /**
+   * Whether the notice band should show right now: a non-empty message, inside
+   * its window. Same start/end rule as a sale (start inclusive, end exclusive).
+   */
+  function noticeRunning(notice, now) {
+    if (!notice || !String(notice.message || '').trim()) return false;
+    const at = now === undefined ? Date.now() : now;
+    if (notice.startsAt) {
+      const from = Date.parse(notice.startsAt);
+      if (!isNaN(from) && from > at) return false;
+    }
+    if (notice.endsAt) {
+      const until = Date.parse(notice.endsAt);
+      if (!isNaN(until) && until <= at) return false;
+    }
+    return true;
+  }
+
+  function band(className) {
+    if (document.querySelector('.' + className)) return null;
     const banner = document.createElement('div');
     banner.className = className;
-    banner.innerHTML = html;
-    document.body.insertBefore(banner, document.body.firstChild);
+    return banner;
   }
 
   // A failed fetch is a silent no-banner: the band is an announcement, never
@@ -52,10 +73,28 @@
     fetch(url, init).then(r => (r.ok ? r.json() : null)).catch(() => null);
 
   function render() {
-    readJson('/data/sale.json', { cache: 'no-store' }).then(function (sale) {
-      if (!saleRunning(sale)) return;
-      const label = String((sale && sale.label) || 'Sale').trim();
-      show('sale-banner', `${label} — <strong>${Number(sale.percent)}% off</strong> everything`);
+    Promise.all([
+      readJson('/data/sale.json', { cache: 'no-store' }),
+      readJson('/data/notice.json', { cache: 'no-store' }),
+    ]).then(function ([sale, notice]) {
+      // Inserted bottom-up at the top of <body>, so the sale band sits above
+      // the notice whenever both are running.
+      if (noticeRunning(notice)) {
+        const el = band('notice-banner');
+        if (el) {
+          el.setAttribute('role', 'status');
+          el.textContent = String(notice.message).trim();
+          document.body.insertBefore(el, document.body.firstChild);
+        }
+      }
+      if (saleRunning(sale)) {
+        const el = band('sale-banner');
+        if (el) {
+          const label = String((sale && sale.label) || 'Sale').trim();
+          el.innerHTML = `${label} — <strong>${Number(sale.percent)}% off</strong> everything`;
+          document.body.insertBefore(el, document.body.firstChild);
+        }
+      }
     });
   }
 
@@ -112,6 +151,6 @@
   window.RGSource = { get: readSource };
 
   // Exposed only so the test suite can check this file's sale rule against the
-  // other two copies of it.
-  window.BannersInternal = { saleRunning };
+  // other two copies of it, and the notice window.
+  window.BannersInternal = { saleRunning, noticeRunning };
 })();

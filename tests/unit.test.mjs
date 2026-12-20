@@ -570,11 +570,30 @@ describe('the band above the header', () => {
     }
   });
 
+  test('a list of notices shows the first running one and hands over on time', () => {
+    const file = [
+      { message: 'Last call', startsAt: '', endsAt: '2026-12-21T12:00:00Z' },
+      { message: 'Resumes', startsAt: '2026-12-21T12:00:00Z', endsAt: '2027-01-04T00:00:00Z' },
+    ];
+    const at = iso => Date.parse(iso);
+    const shown = iso => (BANNERS.currentNotice(file, at(iso)) || {}).message || null;
+    assert.equal(shown('2026-12-20T20:00:00Z'), 'Last call');
+    assert.equal(shown('2026-12-21T11:59:59Z'), 'Last call');
+    assert.equal(shown('2026-12-21T12:00:00Z'), 'Resumes');
+    assert.equal(shown('2027-01-04T00:00:00Z'), null);
+    assert.equal(BANNERS.nextNoticeChange(file, at('2026-12-21T11:00:00Z')), 3600e3);
+    assert.equal(BANNERS.nextNoticeChange(file, at('2027-01-05T00:00:00Z')), null);
+    // A single notice object still works.
+    assert.equal(BANNERS.currentNotice(file[1], at('2026-12-22T00:00:00Z')).message, 'Resumes');
+  });
+
   test('notice.json is well formed', () => {
-    const notice = JSON.parse(read('data', 'notice.json'));
-    assert.equal(typeof notice.message, 'string');
-    for (const key of ['startsAt', 'endsAt']) {
-      assert.ok(!notice[key] || !isNaN(Date.parse(notice[key])), `notice.json ${key} is not a date`);
+    const file = JSON.parse(read('data', 'notice.json'));
+    for (const notice of Array.isArray(file) ? file : [file]) {
+      assert.equal(typeof notice.message, 'string');
+      for (const key of ['startsAt', 'endsAt']) {
+        assert.ok(!notice[key] || !isNaN(Date.parse(notice[key])), `notice.json ${key} is not a date`);
+      }
     }
   });
 

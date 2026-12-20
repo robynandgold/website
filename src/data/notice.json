@@ -1,5 +1,12 @@
-{
-  "message": "Shop now, sparkle later ✨ Shipping resumes 4th January.",
-  "startsAt": "",
-  "endsAt": "2027-01-04T00:00:00Z"
-}
+[
+  {
+    "message": "Last call: order by 12 noon Monday for Christmas delivery in Ireland 🎄",
+    "startsAt": "",
+    "endsAt": "2026-12-21T12:00:00Z"
+  },
+  {
+    "message": "Shop now, sparkle later ✨ Shipping resumes 4th January.",
+    "startsAt": "2026-12-21T12:00:00Z",
+    "endsAt": "2027-01-04T00:00:00Z"
+  }
+]

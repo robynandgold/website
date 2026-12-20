@@ -308,3 +308,6 @@ dashboard or ask, rather than claiming a deploy is live.
   until the hero's own button has scrolled off the top, and is checked on
   every scroll (an IntersectionObserver misses a jump back to the top, which
   is what tapping an iPhone's status bar does).
+- `robynandgold.com/ig` (the Instagram bio link) is a 302 from the Worker to
+  `/?utm_source=instagram`, defined in `worker/short-links.js`. Add another
+  short address there; it stays out of the sitemap and sends `noindex`.

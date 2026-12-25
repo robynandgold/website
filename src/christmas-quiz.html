@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="en-IE">
+<head>
+  <meta charset="UTF-8" />
+  <title>The Christmas quiz</title>
+  <meta name="claude:search" content="A Christmas Day quiz with 20 timed, multiple-choice general knowledge questions with an Irish slant. Each right answer lights a bauble on a tree, each player's name and answers are saved, and the score can be copied at the end. Deep green with gold and red baubles." />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Twenty general knowledge questions for an Irish crowd, with some Christmas ones mixed in. Light the whole tree if you can." />
+  <!-- Standalone page: shared by link only. It is deliberately not linked from
+       the shop, not in the sitemap, and carries no shop header or footer. It is
+       not in robots.txt either, because a crawler has to be able to fetch the
+       page to see this noindex. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="The Christmas quiz" />
+  <meta property="og:description" content="Twenty questions. Light the whole tree if you can." />
+  <meta property="og:url" content="https://robynandgold.com/christmas-quiz" />
+  <meta name="theme-color" content="#0f2b26" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f2b26;
+      --panel: #1a3d36;
+      --line: #3b6258;
+      --ink: #fbf5ea;
+      --muted: #bccfc7;
+      --gold: #e3bd7c;
+      --red: #c8413b;
+      --right: #2c6a4c;
+      --wrong: #7d2b2a;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: grid;
+      align-items: center;
+      background: var(--bg);
+      color: var(--ink);
+      font: 17px/1.5 "Inter", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    main {
+      width: 100%;
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 24px 20px 40px;
+      display: grid;
+      gap: 20px 64px;
+      align-items: center;
+    }
+    main > * { min-width: 0; }
+    h1, h2 {
+      font-family: "Playfair Display", Georgia, serif;
+      font-weight: 600;
+      line-height: 1.15;
+      margin: 0;
+      text-wrap: balance;
+    }
+    h1 { font-size: clamp(2.5rem, 9vw, 3.6rem); }
+    h2 { font-size: clamp(1.5rem, 5.6vw, 2.1rem); }
+    h1:focus, h2:focus { outline: none; }
+    p { margin: 14px 0 0; }
+
+    .tree svg { display: block; width: 100%; max-width: 300px; margin: 0 auto; }
+    .quizzing .tree { display: none; }
+    .bauble { fill: #24493f; stroke: #4d766a; stroke-width: 1.5; transition: fill .3s; }
+    .bauble.gold { fill: var(--gold); stroke: var(--gold); }
+    .bauble.red { fill: var(--red); stroke: var(--red); }
+    .bauble.missed { fill: none; stroke: #5d8377; stroke-dasharray: 3 3; }
+    .star { fill: #24493f; stroke: #4d766a; stroke-width: 1.5; }
+    .star.lit { fill: var(--gold); stroke: var(--gold); }
+
+    .status {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 15px;
+      font-variant-numeric: tabular-nums;
+    }
+    .dots { display: flex; gap: 4px; margin: 10px 0 16px; }
+    .dots i { flex: 1; height: 6px; border-radius: 3px; background: #2b5047; }
+    .dots i.right { background: var(--gold); }
+    .dots i.missed { background: var(--red); }
+    .dots i.now { background: var(--ink); }
+
+    .clock { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .clock b { min-width: 3.2em; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .clock span { flex: 1; height: 6px; border-radius: 3px; background: #2b5047; overflow: hidden; }
+    .clock i { display: block; height: 100%; background: var(--ink); }
+    .clock.low b { color: #ff9d94; }
+    .clock.low i { background: #ff9d94; }
+
+    .options { display: grid; gap: 10px; margin-top: 22px; }
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      min-height: 54px;
+      border-radius: 12px;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    .option {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      width: 100%;
+      padding: 12px 16px;
+      text-align: left;
+      background: var(--panel);
+      border: 1px solid var(--line);
+    }
+    .option b { color: var(--gold); font-weight: 600; width: 1em; }
+    .option span { flex: 1; }
+    .option em { font-style: normal; font-size: 14px; font-weight: 600; }
+    .option:disabled { cursor: default; color: var(--muted); }
+    .option.right { background: var(--right); border-color: #7cc49d; color: var(--ink); }
+    .option.wrong { background: var(--wrong); border-color: #e08a83; color: var(--ink); }
+    .option.right b, .option.wrong b { color: var(--ink); }
+    @media (hover: hover) { .option:not(:disabled):hover { border-color: var(--gold); } }
+
+    .main-button {
+      padding: 12px 28px;
+      background: var(--gold);
+      color: #1c1a12;
+      border: 0;
+      font-weight: 600;
+    }
+    .plain-button { padding: 12px 22px; background: none; border: 1px solid var(--line); }
+    form { display: grid; gap: 10px; margin-top: 24px; max-width: 420px; }
+    label { font-weight: 500; }
+    input {
+      font: inherit;
+      color: inherit;
+      width: 100%;
+      min-height: 54px;
+      padding: 12px 16px;
+      background: var(--panel);
+      border: 1px solid #6f978b;
+      border-radius: 12px;
+    }
+    input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+    .small { font-size: 15px; }
+    .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+    .feedback .main-button { width: 100%; margin-top: 18px; }
+    .muted { color: var(--muted); }
+    .score { font-size: 1.25rem; color: var(--gold); font-weight: 600; }
+
+    details { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; }
+    summary { cursor: pointer; padding: 8px 0; font-weight: 500; }
+    details ol { padding-left: 1.7em; margin: 8px 0 0; }
+    details li { margin: 0 0 14px; }
+    details li strong { display: block; color: var(--gold); font-weight: 600; }
+
+    @media (min-width: 821px) {
+      main { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); padding-block: 40px; }
+      .tree { order: 2; align-self: start; }
+      .quizzing .tree { display: block; }
+      .tree svg { max-width: 390px; }
+      .feedback .main-button { width: auto; }
+    }
+    @media (max-width: 820px) {
+      main { max-width: 600px; }
+      .tree svg { max-width: min(270px, 34svh); }
+      .quizzing { align-self: start; }
+    }
+    @media (prefers-reduced-motion: reduce) { .bauble { transition: none; } }
+  </style>
+</head>
+<body>
+  <main id="quiz">
+    <div class="tree" id="tree" aria-hidden="true"></div>
+
+    <section id="start">
+      <h1>The Christmas quiz</h1>
+      <p>Twenty general knowledge questions, plenty of them Irish and a few of them Christmassy. You have 35 seconds for each. Every right answer lights a bauble. Get all twenty and the star comes on.</p>
+      <p class="muted">Play on your own, or read the questions out and let the room shout A, B, C or D.</p>
+      <form id="begin-form">
+        <label for="name">Your name or team name</label>
+        <input id="name" name="name" maxlength="40" autocomplete="given-name" required />
+        <button class="main-button" id="begin" type="submit">Start the quiz</button>
+      </form>
+      <p class="muted small">Your name and answers are saved at the end, so the quizmaster can see how everyone did.</p>
+    </section>
+
+    <section id="play" hidden>
+      <div class="status"><span id="count"></span><span id="tally"></span></div>
+      <div class="clock" id="clock"><b id="seconds"></b><span><i id="bar"></i></span></div>
+      <div class="dots" id="dots" aria-hidden="true"></div>
+      <h2 id="question" tabindex="-1"></h2>
+      <div class="options" id="options"></div>
+      <div class="feedback" id="feedback" hidden>
+        <p id="fact" role="status"></p>
+        <button class="main-button" id="next" type="button"></button>
+      </div>
+    </section>
+
+    <section id="end" hidden>
+      <h2 id="verdict" tabindex="-1"></h2>
+      <p class="score" id="score"></p>
+      <p id="remark"></p>
+      <p class="muted" id="saving" role="status"></p>
+      <button class="plain-button" id="retry" type="button" hidden>Try saving again</button>
+      <div class="actions">
+        <button class="main-button" id="share" type="button">Copy my score</button>
+        <button class="plain-button" id="again" type="button">Play again</button>
+      </div>
+      <p class="muted" id="shared" role="status"></p>
+      <details>
+        <summary>See all the answers</summary>
+        <ol id="answers"></ol>
+      </details>
+    </section>
+  </main>
+
+  <script src="js/christmas-quiz-questions.js"></script>
+  <script>
+  {
+    const QUESTIONS = window.QUIZ_QUESTIONS;
+    const TOTAL = QUESTIONS.length;
+    const LETTERS = ['A', 'B', 'C', 'D'];
+    const LIMIT = 35;        // seconds per question
+    const NONE = -1;         // the pick recorded when time runs out
+    const KEY = 'christmas-quiz';
+    const $ = id => document.getElementById(id);
+    let picks = [];          // the option chosen for each question so far
+    let at = 0;              // the question on screen
+    let deadline = 0;        // when the question on screen runs out of time
+    let ticker;
+    let name = '';
+    let id = '';             // names this attempt, so a retry can't save it twice
+    let sent = false;        // whether the server has this attempt
+
+    // A phone often reloads a tab after a trip to another app, so the answers
+    // are kept until the tab closes. Storage can be blocked; play on without it.
+    const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ picks, at, deadline, name, id, sent })); } catch {} };
+    const forget = () => { try { sessionStorage.removeItem(KEY); } catch {} };
+    const saved = () => {
+      try {
+        const s = JSON.parse(sessionStorage.getItem(KEY));
+        const ok = s && Array.isArray(s.picks) && s.picks.length <= TOTAL
+          && s.picks.every(p => [NONE, 0, 1, 2, 3].includes(p))
+          && Number.isFinite(s.deadline)
+          && Number.isInteger(s.at) && s.at >= 0 && s.at <= s.picks.length && s.at <= TOTAL
+          && typeof s.name === 'string' && s.name && typeof s.id === 'string' && s.id;
+        return ok ? s : null;
+      } catch { return null; }
+    };
+
+    const right = i => picks[i] === QUESTIONS[i].a;
+    const score = () => picks.filter((_, i) => right(i)).length;
+
+    // Rows of 2, 3, 4, 5 and 6 baubles make a tree of exactly twenty.
+    function drawTree(showcase) {
+      let n = 0, svg = '';
+      [2, 3, 4, 5, 6].forEach((size, row) => {
+        for (let k = 0; k < size; k++, n++) {
+          const x = 150 + (k - (size - 1) / 2) * 46;
+          const y = 82 + row * 46;
+          const colour = (row + k) % 3 === 1 ? 'red' : 'gold';
+          const cls = showcase || right(n) ? colour : n < picks.length ? 'missed' : '';
+          svg += `<circle class="bauble ${cls}" cx="${x}" cy="${y}" r="17"/>`;
+        }
+      });
+      const lit = showcase || score() === TOTAL ? 'lit' : '';
+      $('tree').innerHTML = `<svg viewBox="0 0 300 336">
+        <path class="star ${lit}" d="M150 8l7.6 17.2 18.7 1.9-14 12.5 4 18.4-16.3-9.5-16.3 9.5 4-18.4-14-12.5 18.7-1.9z"/>
+        ${svg}<path d="M136 294h28v24h-28z" fill="#8a6338"/><path d="M118 318h64v8h-64z" fill="#c8413b"/></svg>`;
+    }
+
+    function show(id) {
+      for (const s of ['start', 'play', 'end']) $(s).hidden = s !== id;
+      $('quiz').classList.toggle('quizzing', id === 'play');
+    }
+
+    function drawStatus() {
+      $('count').textContent = `Question ${at + 1} of ${TOTAL}`;
+      $('tally').textContent = `${score()} right`;
+      $('dots').innerHTML = QUESTIONS.map((_, i) =>
+        `<i class="${i < picks.length ? (right(i) ? 'right' : 'missed') : i === at ? 'now' : ''}"></i>`).join('');
+      drawTree(false);
+    }
+
+    function drawQuestion() {
+      const item = QUESTIONS[at];
+      show('play');
+      $('question').textContent = item.q;
+      $('options').innerHTML = item.o.map((text, i) =>
+        `<button class="option" type="button" data-i="${i}"><b>${LETTERS[i]}</b><span>${text}</span><em></em></button>`).join('');
+      $('feedback').hidden = true;
+      drawStatus();
+      if (picks.length > at) reveal(); else startClock();
+      window.scrollTo(0, 0);
+      $('question').focus({ preventScroll: true });
+    }
+
+    // Runs off a fixed deadline, so switching apps or reloading doesn't buy time.
+    function startClock() {
+      clearInterval(ticker);
+      ticker = setInterval(tick, 200);
+      tick();
+    }
+
+    function tick() {
+      const left = Math.min(LIMIT, Math.max(0, (deadline - Date.now()) / 1000));
+      $('seconds').textContent = `${Math.ceil(left)} sec`;
+      $('bar').style.width = `${left / LIMIT * 100}%`;
+      $('clock').classList.toggle('low', left <= 10);
+      if (!left) answer(NONE);
+    }
+
+    function answer(pick) {
+      if (picks.length > at) return;
+      picks.push(pick);
+      save();
+      reveal();
+      $('next').focus({ preventScroll: true });
+      $('next').scrollIntoView({ block: 'nearest' });
+    }
+
+    function reveal() {
+      clearInterval(ticker);
+      const item = QUESTIONS[at];
+      const pick = picks[at];
+      for (const button of $('options').children) {
+        const i = Number(button.dataset.i);
+        button.disabled = true;
+        if (i === item.a) {
+          button.classList.add('right');
+          button.lastElementChild.textContent = i === pick ? 'Correct' : 'Answer';
+        } else if (i === pick) {
+          button.classList.add('wrong');
+          button.lastElementChild.textContent = 'Your pick';
+        }
+      }
+      $('feedback').hidden = false;
+      $('fact').textContent = `${right(at) ? 'Correct.' : pick === NONE ? 'Time’s up.' : 'Not this time.'} ${item.f}`;
+      $('next').textContent = at === TOTAL - 1 ? 'See your score' : 'Next question';
+      drawStatus();
+    }
+
+    function finish() {
+      const s = score();
+      const [title, remark] =
+        s === TOTAL ? ['The star is lit', 'A perfect score. You are hereby in charge of the remote until New Year.']
+        : s >= 16 ? ['Top of the tree', 'Very few gaps in those branches. You have earned the last of the good chocolates.']
+        : s >= 11 ? ['A well-dressed tree', 'More than half of it lit. A respectable showing after a big dinner.']
+        : s >= 6 ? ['A few bulbs gone', 'Every set of lights has some. Blame the wine and go again.']
+        : ['Lights out early', 'You are on washing-up duty. The answers are below for the rematch.'];
+      show('end');
+      drawTree(false);
+      $('verdict').textContent = title;
+      $('score').textContent = `${name}: ${s} out of ${TOTAL}`;
+      $('remark').textContent = remark;
+      $('shared').textContent = '';
+      $('answers').innerHTML = QUESTIONS.map((item, i) =>
+        `<li>${item.q}<strong>${item.o[item.a]}</strong>${right(i) ? '' : `<span class="muted">${picks[i] === NONE ? 'You ran out of time' : `You said ${item.o[picks[i]]}`}</span>`}</li>`).join('');
+      window.scrollTo(0, 0);
+      $('verdict').focus({ preventScroll: true });
+      submit();
+    }
+
+    // Sends the finished quiz. Safe to repeat: the server ignores an id it has.
+    async function submit() {
+      const attempt = id;
+      $('retry').hidden = true;
+      if (!sent) {
+        $('saving').textContent = 'Saving your answers…';
+        let ok = false;
+        try {
+          const res = await fetch('/api/quiz', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id, name, picks }),
+          });
+          ok = res.ok && (await res.json()).ok === true;
+        } catch {}
+        if (id !== attempt) return;   // they started again while it was sending
+        sent = ok;
+        save();
+      }
+      $('retry').hidden = sent;
+      $('saving').textContent = sent
+        ? `Answers saved for ${name}.`
+        : 'Your answers could not be saved. Check your connection and try again.';
+    }
+
+    function restart() {
+      picks = [];
+      at = 0;
+      deadline = Date.now() + LIMIT * 1000;
+      sent = false;
+      id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+      save();
+      drawQuestion();
+    }
+
+    $('begin-form').addEventListener('submit', e => {
+      e.preventDefault();
+      name = $('name').value.replace(/\s+/g, ' ').trim();
+      if (!name) { $('name').value = ''; $('name').reportValidity(); return; }
+      restart();
+    });
+    $('retry').addEventListener('click', submit);
+    $('again').addEventListener('click', restart);
+    $('options').addEventListener('click', e => {
+      const button = e.target.closest('.option');
+      if (button) answer(Date.now() < deadline ? Number(button.dataset.i) : NONE);
+    });
+    $('next').addEventListener('click', () => {
+      at += 1;
+      deadline = Date.now() + LIMIT * 1000;
+      save();
+      at === TOTAL ? finish() : drawQuestion();
+    });
+    $('share').addEventListener('click', async () => {
+      const text = `I got ${score()} out of ${TOTAL} in the Christmas quiz. Can you beat it? https://robynandgold.com/christmas-quiz`;
+      try {
+        await navigator.clipboard.writeText(text);
+        $('shared').textContent = 'Copied. Paste it into the family group chat.';
+      } catch {
+        $('shared').textContent = text;
+      }
+    });
+
+    const before = saved();
+    if (before) {
+      ({ picks, at, deadline, name, id, sent } = before);
+      at === TOTAL ? finish() : drawQuestion();
+    } else {
+      forget();
+      drawTree(true);
+    }
+  }
+  </script>
+</body>
+</html>

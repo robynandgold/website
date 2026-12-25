@@ -76,7 +76,7 @@ npm run test:unit      # logic, catalogue, security — instant, no browser
 npm run test:integration   # real pages in Chromium
 ```
 
-Node's built-in runner; no dependencies. 233 tests in `tests/`:
+Node's built-in runner; no dependencies. 304 tests in `tests/`:
 
 - **`unit.test.mjs`** — the listed/buyable split, sale pricing, postage
   zones, the published `sku`, and catalogue integrity (unique slugs, media
@@ -311,3 +311,13 @@ dashboard or ask, rather than claiming a deploy is live.
 - `robynandgold.com/ig` (the Instagram bio link) is a 302 from the Worker to
   `/?utm_source=instagram`, defined in `worker/short-links.js`. Add another
   short address there; it stays out of the sitemap and sends `noindex`.
+- `src/christmas-quiz.html` (served at `/christmas-quiz`) and
+  `src/christmas-quiz-results.html` are not part of the shop: standalone pages
+  shared by link, with no header, footer or `banners.js`. Skip them on
+  site-wide edits, and don't link them, add them to the sitemap or list them in
+  `robots.txt` (their `noindex` only works if they can be crawled). A test
+  checks they stay unlinked. Finished quizzes go to `quiz_entries` in D1
+  through `worker/quiz.js`, and the results page reads them back behind the
+  admin password. What is stored is option positions, marked against
+  `src/js/christmas-quiz-questions.js`, so don't reorder questions or options
+  once people have played.

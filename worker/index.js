@@ -12,6 +12,7 @@ import { handlePromos } from './promos.js';
 import { handleShipping } from './shipping-api.js';
 import { handleHint } from './hint.js';
 import { handleSources } from './sources-api.js';
+import { handleQuiz } from './quiz.js';
 import { shortLinkRedirect } from './short-links.js';
 
 const methodNotAllowed = () =>
@@ -32,6 +33,7 @@ const routes = {
   '/api/promos': handlePromos,
   '/api/hint': handleHint,
   '/api/sources': handleSources,
+  '/api/quiz': handleQuiz,
 };
 
 // Endpoints that only read, and are therefore fetched with GET.

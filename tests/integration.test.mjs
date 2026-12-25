@@ -129,79 +129,6 @@ describe('every page loads cleanly', () => {
 });
 
 describe('the Christmas quiz', () => {
-  test('plays through all 20 questions to a perfect score', { skip: skip() }, async () => {
-    const page = await visit('/christmas-quiz.html', {
-      viewport: { width: 360, height: 700 }, routes: { '/api/quiz': { ok: true } },
-    });
-    const posted = [];
-    page.on('request', q => { if (q.url().endsWith('/api/quiz')) posted.push(q.postDataJSON()); });
-    await page.fill('#name', 'Granny');
-    await page.click('#begin');
-    // One wrong answer first, so the marking is checked in both directions.
-    await page.click('.option[data-i="0"]');
-    assert.equal(await page.textContent('.option.wrong em'), 'Your pick');
-    assert.equal(await page.textContent('#tally'), '0 right');
-    const answers = [];
-    for (let i = 0; i < 20; i++) {
-      if (i) await page.click('.option[data-i="0"]');
-      answers.push(await page.getAttribute('.option.right', 'data-i'));
-      await page.click('#next');
-    }
-    assert.equal(await page.$$eval('#answers li', els => els.length), 20);
-
-    await page.click('#again');
-    for (const [i, a] of answers.entries()) {
-      // A reload part-way through keeps the place.
-      if (i === 7) await page.reload();
-      assert.equal(await page.textContent('#count'), `Question ${i + 1} of 20`);
-      await page.click(`.option[data-i="${a}"]`);
-      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
-      assert.ok(wide <= 360, `question ${i + 1} scrolls sideways at ${wide}px`);
-      await page.click('#next');
-    }
-    assert.equal(await page.textContent('#score'), 'Granny: 20 out of 20');
-    await page.waitForSelector('#saving:has-text("Answers saved for Granny.")');
-    assert.equal(posted.length, 2);
-    assert.deepEqual(posted[1].picks, answers.map(Number));
-    assert.notEqual(posted[0].id, posted[1].id);
-    assert.deepEqual(page.problems, []);
-    await page.close();
-  });
-
-  test('a failed save says so and can be retried', { skip: skip() }, async () => {
-    const page = await visit('/christmas-quiz.html');
-    let up = false;
-    await page.route('**/api/quiz', route => (up
-      ? route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' })
-      : route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"x"}' })));
-    await page.fill('#name', 'Mam');
-    await page.click('#begin');
-    for (let i = 0; i < 20; i++) { await page.click('.option[data-i="1"]'); await page.click('#next'); }
-    await page.waitForSelector('#retry:visible');
-    up = true;
-    await page.click('#retry');
-    await page.waitForSelector('#saving:has-text("Answers saved for Mam.")');
-    assert.ok(await page.isHidden('#retry'));
-    await page.close();
-  });
-
-  test('a question times out after 35 seconds, and a reload buys no time', { skip: skip() }, async () => {
-    const page = await visit('/christmas-quiz.html');
-    await page.clock.install();
-    await page.reload();
-    await page.fill('#name', 'Dad');
-    await page.click('#begin');
-    await page.clock.runFor(30000);
-    assert.ok(await page.isHidden('#feedback'), 'cut off early');
-    await page.reload();
-    await page.clock.runFor(6000);
-    assert.match(await page.textContent('#fact'), /^Time’s up/);
-    assert.equal(await page.$$eval('.option:disabled', els => els.length), 4);
-    await page.click('#next');
-    assert.match(await page.textContent('#seconds'), /^3[45] sec$/, 'the next question starts afresh');
-    await page.close();
-  });
-
   test('the results page marks saved answers, and shows a name as text', { skip: skip() }, async () => {
     const page = await visit('/christmas-quiz-results.html', { viewport: { width: 360, height: 700 } });
     const key = await page.evaluate(() => window.QUIZ_QUESTIONS.map(q => q.a));
@@ -228,9 +155,7 @@ describe('the Christmas quiz', () => {
 
   test('stays off the shop: unlinked, unlisted and noindex', () => {
     const at = file => readFileSync(path.join(SRC, file), 'utf8');
-    for (const file of ['christmas-quiz.html', 'christmas-quiz-results.html']) {
-      assert.match(at(file), /<meta name="robots" content="noindex/);
-    }
+    assert.match(at('christmas-quiz-results.html'), /<meta name="robots" content="noindex/);
     for (const file of ['sitemap.xml', 'llms.txt', 'index.html', ...PAGES.filter(p => p !== '/')]) {
       assert.ok(!at(file).includes('christmas-quiz'), `${file} mentions the quiz`);
     }

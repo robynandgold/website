@@ -1,4 +1,4 @@
-// The Christmas quiz, shared by the quiz itself (src/christmas-quiz.html) and
+// The Christmas quiz, shared by the quiz itself (taken down, see CLAUDE.md) and
 // its results page (src/christmas-quiz-results.html), which marks the saved
 // answers against this file. Saved answers are positions, so once people have
 // played, don't reorder the questions or their options.

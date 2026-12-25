@@ -731,6 +731,32 @@ describe('a running sale', () => {
   });
 });
 
+describe('a reduction on one piece', () => {
+  const copy = JSON.parse(JSON.stringify(products));
+  const target = copy.find(p => p.slug === listed.find(l => !API.isScheduled(l) && !API.isReserved(l)).slug);
+  target.wasPrice = 1000;
+  target.price = 800;
+  const routes = { '/data/products.json': copy, '/data/sale.json': { percent: 0 } };
+  const tidy = s => s.replace(/\s+/g, ' ').replace(/,|\.00/g, '').trim();
+
+  test('shows on that piece only, in the shop and in the bag', { skip: skip() }, async () => {
+    const shop = await visit('/pages/shop.html', { routes });
+    const shown = await shop.$eval(`#product-list .product-card:has(a[href$="${target.slug}.html"]) .product-card-price`, e => e.textContent);
+    assert.equal(tidy(shown), '€1000 20% off €800');
+    assert.equal(await shop.$$eval('.price-was', e => e.length), copy.filter(p => API.isListed(p) && p.wasPrice > p.price).length);
+    await shop.close();
+
+    const cart = await visit('/pages/cart.html', { routes });
+    await cart.evaluate(items => localStorage.setItem('robyn_gold_cart', JSON.stringify(items)),
+      [{ id: target.id, name: target.name, price: 1000, currency: 'EUR', image: target.images[0], quantity: 1 }]);
+    await cart.reload({ waitUntil: 'domcontentloaded' });
+    await cart.waitForTimeout(900);
+    assert.equal(tidy(await cart.textContent('.cart-item-price')), '€1000 20% off €800');
+    assert.equal(tidy(await cart.textContent('#cart-subtotal')), '€800');
+    await cart.close();
+  });
+});
+
 describe('the notice band', () => {
   const notice = { message: 'Shipping resumes soon.', startsAt: '', endsAt: new Date(Date.now() + 86400e3).toISOString() };
 
@@ -962,6 +988,29 @@ describe('the admin page', () => {
     assert.equal(await visible(), true, 'picking a piece did not open the form');
     const name = await page.inputValue('#f-name');
     assert.ok(copy.some(p => p.name === name), 'the form did not load the picked piece');
+    await page.close();
+  });
+
+  test('a reduction fills in both ways, is saved, and clears', { skip: skip() }, async () => {
+    const { page } = await openEditPicker();
+    await page.click('#product-pick-list .product-pick-item .product-pick-info');
+    const saved = () => page.evaluate(() => ({ price: chargedPrice(), reduced: reducedPrice(), problem: reductionProblem() }));
+    await page.fill('#f-price', '1000');
+    await page.fill('#f-reduced-percent', '20');
+    assert.equal(await page.inputValue('#f-reduced-price'), '800');
+    assert.deepEqual(await saved(), { price: 800, reduced: 800, problem: '' });
+    await page.fill('#f-reduced-price', '750');
+    assert.equal(await page.inputValue('#f-reduced-percent'), '25');
+    await page.fill('#f-reduced-price', '1200');
+    assert.notEqual((await saved()).problem, '', 'a "reduction" above the price was accepted');
+    await page.fill('#f-reduced-price', '');
+    assert.deepEqual(await saved(), { price: 1000, reduced: null, problem: '' });
+
+    // Reopening a reduced piece shows the original price as the Price.
+    await page.evaluate(() => { markFormClean(); loadProductForEdit({ ...currentEditProduct, price: 800, wasPrice: 1000 }); });
+    assert.equal(await page.inputValue('#f-price'), '1000');
+    assert.equal(await page.inputValue('#f-reduced-price'), '800');
+    assert.equal(await page.inputValue('#f-reduced-percent'), '20');
     await page.close();
   });
 

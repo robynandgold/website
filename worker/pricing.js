@@ -22,10 +22,30 @@ export function saleActive(sale, now = Date.now()) {
   return true;
 }
 
-/** What a piece costs right now — the listed price, less any running sale. */
+/**
+ * A piece's price before its own reduction. `price` is always what is charged;
+ * a reduced piece also carries `wasPrice`, the old one shown struck through.
+ * Anything that isn't a higher number than the price is ignored.
+ */
+export function fullPriceOf(product) {
+  const price = Number(product.price) || 0;
+  const was = Number(product.wasPrice);
+  return isFinite(was) && was > price ? was : price;
+}
+
+/** Whether a piece carries a price reduction of its own. */
+export function isReduced(product) {
+  return fullPriceOf(product) > (Number(product.price) || 0);
+}
+
+/**
+ * What a piece costs right now. A site-wide sale and a piece's own reduction
+ * never stack: the sale is taken off the original price, and the shopper gets
+ * whichever of the two is lower.
+ */
 export function priceFor(product, sale, now = Date.now()) {
-  const full = Number(product.price) || 0;
-  if (!saleActive(sale, now)) return full;
-  const reduced = Math.round(full * (1 - Number(sale.percent) / 100));
-  return reduced < full ? reduced : full;
+  const price = Number(product.price) || 0;
+  if (!saleActive(sale, now)) return price;
+  const onSale = Math.round(fullPriceOf(product) * (1 - Number(sale.percent) / 100));
+  return Math.min(price, onSale);
 }

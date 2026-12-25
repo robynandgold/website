@@ -19,7 +19,7 @@
 //
 // The validation and the email markup are pure functions with no imports
 // beyond pricing.js, so the tests can exercise them without a network.
-import { priceFor } from './pricing.js';
+import { priceFor, fullPriceOf } from './pricing.js';
 
 const SITE = 'https://robynandgold.com';
 
@@ -149,10 +149,10 @@ export function hintEmailHtml({ fromName, toName, message = '', product, sale, n
   const url = `${SITE}/pages/product/${product.slug}.html` +
     '?utm_source=hint&utm_medium=email&utm_campaign=drop-a-hint';
   const photo = product.images && product.images[0] ? SITE + product.images[0] : '';
-  const full = Number(product.price) || 0;
+  const full = fullPriceOf(product);
   const current = priceFor(product, sale, now);
   const priceLine = current < full
-    ? `<span style="text-decoration:line-through; color:#8a8172;">${formatPrice(full, product.currency)}</span> ${formatPrice(current, product.currency)}`
+    ? `<span style="text-decoration:line-through; color:#8a8172;">${formatPrice(full, product.currency)}</span> ${Math.round((1 - current / full) * 100)}% off ${formatPrice(current, product.currency)}`
     : formatPrice(full, product.currency);
   const meta = [product.size ? `Size ${escapeHtml(product.size)}` : '', priceLine]
     .filter(Boolean).join(' &middot; ');

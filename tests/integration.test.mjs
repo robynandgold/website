@@ -128,6 +128,98 @@ describe('every page loads cleanly', () => {
   }
 });
 
+describe('the Christmas quiz', () => {
+  test('plays through all 20 questions to a perfect score', { skip: skip() }, async () => {
+    const page = await visit('/christmas-quiz.html', {
+      viewport: { width: 360, height: 700 }, routes: { '/api/quiz': { ok: true } },
+    });
+    const posted = [];
+    page.on('request', q => { if (q.url().endsWith('/api/quiz')) posted.push(q.postDataJSON()); });
+    await page.fill('#name', 'Granny');
+    await page.click('#begin');
+    // One wrong answer first, so the marking is checked in both directions.
+    await page.click('.option[data-i="0"]');
+    assert.equal(await page.textContent('.option.wrong em'), 'Your pick');
+    assert.equal(await page.textContent('#tally'), '0 right');
+    const answers = [];
+    for (let i = 0; i < 20; i++) {
+      if (i) await page.click('.option[data-i="0"]');
+      answers.push(await page.getAttribute('.option.right', 'data-i'));
+      await page.click('#next');
+    }
+    assert.equal(await page.$$eval('#answers li', els => els.length), 20);
+
+    await page.click('#again');
+    for (const [i, a] of answers.entries()) {
+      // A reload part-way through keeps the place.
+      if (i === 7) await page.reload();
+      assert.equal(await page.textContent('#count'), `Question ${i + 1} of 20`);
+      await page.click(`.option[data-i="${a}"]`);
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(wide <= 360, `question ${i + 1} scrolls sideways at ${wide}px`);
+      await page.click('#next');
+    }
+    assert.equal(await page.textContent('#score'), 'Granny: 20 out of 20');
+    await page.waitForSelector('#saving:has-text("Answers saved for Granny.")');
+    assert.equal(posted.length, 2);
+    assert.deepEqual(posted[1].picks, answers.map(Number));
+    assert.notEqual(posted[0].id, posted[1].id);
+    assert.deepEqual(page.problems, []);
+    await page.close();
+  });
+
+  test('a failed save says so and can be retried', { skip: skip() }, async () => {
+    const page = await visit('/christmas-quiz.html');
+    let up = false;
+    await page.route('**/api/quiz', route => (up
+      ? route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' })
+      : route.fulfill({ status: 502, contentType: 'application/json', body: '{"error":"x"}' })));
+    await page.fill('#name', 'Mam');
+    await page.click('#begin');
+    for (let i = 0; i < 20; i++) { await page.click('.option[data-i="1"]'); await page.click('#next'); }
+    await page.waitForSelector('#retry:visible');
+    up = true;
+    await page.click('#retry');
+    await page.waitForSelector('#saving:has-text("Answers saved for Mam.")');
+    assert.ok(await page.isHidden('#retry'));
+    await page.close();
+  });
+
+  test('the results page marks saved answers, and shows a name as text', { skip: skip() }, async () => {
+    const page = await visit('/christmas-quiz-results.html', { viewport: { width: 360, height: 700 } });
+    const key = await page.evaluate(() => window.QUIZ_QUESTIONS.map(q => q.a));
+    await page.route('**/api/quiz', route => {
+      const ok = route.request().postDataJSON().password === 'secret';
+      return route.fulfill({
+        status: ok ? 200 : 401, contentType: 'application/json',
+        body: JSON.stringify(ok ? { entries: [
+          { id: 'one', name: '<img src=x>', picks: key.map(a => (a + 1) % 4), at: 1 },
+          { id: 'two', name: 'Granny', picks: key, at: 2 },
+        ] } : { error: 'Incorrect password' }),
+      });
+    });
+    await page.fill('#password', 'wrong');
+    await page.click('#login button');
+    await page.waitForSelector('#message:has-text("Incorrect password")');
+    await page.fill('#password', 'secret');
+    await page.click('#login button');
+    await page.waitForSelector('#entries details');
+    assert.deepEqual(await page.$$eval('summary strong', els => els.map(e => e.textContent)), ['Granny', '<img src=x>']);
+    assert.deepEqual(await page.$$eval('summary b', els => els.map(e => e.textContent)), ['20 / 20', '0 / 20']);
+    await page.close();
+  });
+
+  test('stays off the shop: unlinked, unlisted and noindex', () => {
+    const at = file => readFileSync(path.join(SRC, file), 'utf8');
+    for (const file of ['christmas-quiz.html', 'christmas-quiz-results.html']) {
+      assert.match(at(file), /<meta name="robots" content="noindex/);
+    }
+    for (const file of ['sitemap.xml', 'llms.txt', 'index.html', ...PAGES.filter(p => p !== '/')]) {
+      assert.ok(!at(file).includes('christmas-quiz'), `${file} mentions the quiz`);
+    }
+  });
+});
+
 describe('the shop', () => {
   test('shows every listed piece and nothing sold', { skip: skip() }, async () => {
     const page = await visit('/pages/shop.html');

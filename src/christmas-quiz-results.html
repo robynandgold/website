@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en-IE">
+<head>
+  <meta charset="UTF-8" />
+  <title>Christmas quiz results</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- Private companion to christmas-quiz.html: everyone's saved answers, behind
+       the admin password. Not linked from anywhere, the quiz included. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#0f2b26" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0f2b26;
+      --panel: #1a3d36;
+      --line: #3b6258;
+      --ink: #fbf5ea;
+      --muted: #bccfc7;
+      --gold: #e3bd7c;
+      --red: #c8413b;
+      --right: #2c6a4c;
+      --wrong: #7d2b2a;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      min-height: 100svh;
+      display: grid;
+      align-items: start;
+      background: var(--bg);
+      color: var(--ink);
+      font: 17px/1.5 "Inter", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    main { width: 100%; max-width: 680px; margin: 0 auto; padding: 32px 20px 48px; }
+    h1 { font: 600 clamp(2rem, 8vw, 2.8rem)/1.15 "Playfair Display", Georgia, serif; margin: 0; }
+    p { margin: 12px 0 0; }
+    .muted { color: var(--muted); }
+    form { display: grid; gap: 10px; margin-top: 24px; max-width: 420px; }
+    label { font-weight: 500; }
+    input {
+      font: inherit;
+      color: inherit;
+      width: 100%;
+      min-height: 54px;
+      padding: 12px 16px;
+      background: var(--panel);
+      border: 1px solid #6f978b;
+      border-radius: 12px;
+    }
+    input:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+    button {
+      font: inherit;
+      color: inherit;
+      cursor: pointer;
+      min-height: 54px;
+      border-radius: 12px;
+      -webkit-tap-highlight-color: transparent;
+      touch-action: manipulation;
+    }
+    button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+    .main-button { padding: 12px 28px; background: var(--gold); color: #1c1a12; border: 0; font-weight: 600; }
+    .plain-button { padding: 10px 20px; background: none; border: 1px solid var(--line); }
+    #refresh { margin-top: 20px; }
+    #entries { margin-top: 20px; }
+    details { border-top: 1px solid var(--line); }
+    summary { display: flex; align-items: baseline; gap: 12px; padding: 16px 0; cursor: pointer; }
+    summary strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+    summary time { color: var(--muted); font-size: 15px; }
+    summary b { color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    ol { padding-left: 1.8em; margin: 0 0 16px; }
+    li { margin-bottom: 14px; }
+    li span { display: block; }
+    .ok { color: #9fdcb8; }
+    .no { color: #f0a59f; }
+    details .plain-button { margin-bottom: 20px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Christmas quiz results</h1>
+    <form id="login">
+      <label for="password">Admin password</label>
+      <input id="password" type="password" autocomplete="current-password" required />
+      <button class="main-button" type="submit">Show the results</button>
+    </form>
+    <p id="message" role="status"></p>
+    <section id="results" hidden>
+      <button class="plain-button" id="refresh" type="button">Refresh</button>
+      <div id="entries"></div>
+    </section>
+  </main>
+
+  <script src="js/christmas-quiz-questions.js"></script>
+  <script>
+  {
+    const QUESTIONS = window.QUIZ_QUESTIONS;
+    const LETTERS = ['A', 'B', 'C', 'D'];
+    const PW_KEY = 'rg_admin_pw';   // the shop's admin page keeps it here too
+    const $ = id => document.getElementById(id);
+    const stored = () => { try { return sessionStorage.getItem(PW_KEY) || ''; } catch { return ''; } };
+    let password = stored();
+
+    // Names come from whoever has the link, so everything is set as text.
+    const el = (tag, text, cls) => {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (cls) node.className = cls;
+      return node;
+    };
+
+    async function call(extra) {
+      const res = await fetch('/api/quiz', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ password, ...extra }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { status: res.status });
+      return data;
+    }
+
+    function draw(entries) {
+      // Entries arrive oldest first. The answers are shown as you play, so a
+      // second go under the same name is labelled.
+      const goes = {};
+      for (const e of entries) {
+        const key = e.name.toLowerCase();
+        e.go = goes[key] = (goes[key] || 0) + 1;
+        e.score = e.picks.filter((p, i) => p === QUESTIONS[i].a).length;
+      }
+      entries.sort((a, b) => b.score - a.score || a.at - b.at);
+      $('message').textContent = entries.length
+        ? `${entries.length} ${entries.length === 1 ? 'entry' : 'entries'}, highest score first. Tap a name to see their answers.`
+        : 'Nobody has finished the quiz yet.';
+      $('entries').replaceChildren(...entries.map(row));
+    }
+
+    function row(e) {
+      const box = el('details');
+      const head = el('summary');
+      const when = new Date(e.at).toLocaleString('en-IE', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+      head.append(el('strong', e.go > 1 ? `${e.name} (go ${e.go})` : e.name), el('time', when), el('b', `${e.score} / ${QUESTIONS.length}`));
+      const list = el('ol');
+      QUESTIONS.forEach((item, i) => {
+        const pick = e.picks[i];
+        const right = pick === item.a;
+        const li = el('li', item.q);
+        li.append(el('span', `${LETTERS[pick]}. ${item.o[pick]} (${right ? 'right' : 'wrong'})`, right ? 'ok' : 'no'));
+        if (!right) li.append(el('span', `Answer: ${LETTERS[item.a]}. ${item.o[item.a]}`, 'muted'));
+        list.append(li);
+      });
+      // Two taps to delete, because there is no undo.
+      const del = el('button', 'Delete this entry', 'plain-button');
+      del.type = 'button';
+      let armed = false;
+      del.addEventListener('click', async () => {
+        if (!armed) { armed = true; del.textContent = 'Tap again to delete for good'; return; }
+        try { await call({ remove: e.id }); await load(); } catch (err) { $('message').textContent = err.message; }
+      });
+      box.append(head, list, del);
+      return box;
+    }
+
+    async function load() {
+      $('message').textContent = 'Loading…';
+      try {
+        const { entries } = await call();
+        try { sessionStorage.setItem(PW_KEY, password); } catch {}
+        $('login').hidden = true;
+        $('results').hidden = false;
+        draw(entries);
+      } catch (err) {
+        if (err.status === 401) { $('login').hidden = false; $('results').hidden = true; }
+        $('message').textContent = err.message;
+      }
+    }
+
+    $('login').addEventListener('submit', e => {
+      e.preventDefault();
+      password = $('password').value;
+      load();
+    });
+    $('refresh').addEventListener('click', load);
+    if (password) load();
+  }
+  </script>
+</body>
+</html>

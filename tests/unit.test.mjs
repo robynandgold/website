@@ -1184,3 +1184,74 @@ describe('short links (/ig for the Instagram bio)', async () => {
     }
   });
 });
+
+describe('the Christmas quiz', async () => {
+  const { DatabaseSync } = await import('node:sqlite');
+  const { handleQuiz, QUESTIONS, PER_DAY } = await import('../worker/quiz.js');
+  const window = {};
+  new Function('window', read('js', 'christmas-quiz-questions.js'))(window);
+  const questions = window.QUIZ_QUESTIONS;
+
+  // A real SQLite behind D1's calling style, so the SQL itself is exercised.
+  function fakeEnv() {
+    const db = new DatabaseSync(':memory:');
+    const stmt = (sql, args = []) => ({
+      bind: (...a) => stmt(sql, a),
+      run: async () => db.prepare(sql).run(...args),
+      all: async () => ({ results: db.prepare(sql).all(...args) }),
+      first: async () => db.prepare(sql).get(...args) || null,
+    });
+    return { ADMIN_PASSWORD: 'secret', DB: { prepare: sql => stmt(sql) } };
+  }
+  const send = async (env, body, origin = 'https://robynandgold.com') => {
+    const res = await handleQuiz(new Request('https://robynandgold.com/api/quiz', {
+      method: 'POST', headers: { Origin: origin }, body: JSON.stringify(body),
+    }), env);
+    return { status: res.status, ...(await res.json()) };
+  };
+  const picks = Array.from({ length: 20 }, (_, i) => i % 4);
+  const entry = { id: 'attempt-1', name: ' Granny  Mae ', picks };
+
+  test('has twenty questions, each with four different options and one answer', () => {
+    assert.equal(questions.length, QUESTIONS);
+    assert.equal(new Set(questions.map(q => q.q)).size, QUESTIONS);
+    for (const q of questions) {
+      assert.equal(new Set(q.o).size, 4, q.q);
+      assert.ok([0, 1, 2, 3].includes(q.a) && q.f, q.q);
+    }
+  });
+
+  test('a finished quiz is saved once, read back with the password, and deleted', async () => {
+    const env = fakeEnv();
+    assert.equal((await send(env, entry)).ok, true);
+    assert.equal((await send(env, entry)).ok, true, 'a retry is accepted');
+    const { entries } = await send(env, { password: 'secret' });
+    assert.equal(entries.length, 1, 'but not stored twice');
+    assert.equal(entries[0].name, 'Granny Mae');
+    assert.deepEqual(entries[0].picks, picks);
+    assert.equal((await send(env, { password: 'secret', remove: 'attempt-1' })).ok, true);
+    assert.deepEqual((await send(env, { password: 'secret' })).entries, []);
+  });
+
+  test('nobody reads or deletes answers without the password', async () => {
+    const env = fakeEnv();
+    await send(env, entry);
+    for (const password of ['', 'wrong', null]) {
+      const res = await send(env, { password, remove: 'attempt-1' });
+      assert.equal(res.status, 401);
+      assert.equal(res.entries, undefined);
+    }
+    assert.equal((await send(env, { password: 'secret' })).entries.length, 1);
+    assert.equal((await send({ DB: env.DB }, { password: '' })).status, 500, 'no password configured');
+  });
+
+  test('refuses malformed entries, other sites, and a flood', async () => {
+    const env = fakeEnv();
+    for (const bad of [{ name: ' ' }, { name: 'x'.repeat(41) }, { picks: picks.slice(1) }, { picks: picks.map(() => 7) }, { id: 'no' }]) {
+      assert.equal((await send(env, { ...entry, ...bad })).status, 400, JSON.stringify(bad));
+    }
+    assert.equal((await send(env, entry, 'https://evil.example')).status, 403);
+    for (let i = 0; i < PER_DAY; i++) await send(env, { ...entry, id: `attempt-${i}` });
+    assert.equal((await send(env, { ...entry, id: 'one-too-many' })).status, 429);
+  });
+});

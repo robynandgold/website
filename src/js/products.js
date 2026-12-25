@@ -165,25 +165,44 @@ function saleActive(sale, now = Date.now()) {
 }
 
 /**
- * What a piece costs right now, and what it was before. `was` is null when no
- * sale applies, which is what callers key their strike-through off.
+ * A piece's price before its own reduction. `price` is always what is charged;
+ * a reduced piece also carries `wasPrice`, the old one shown struck through.
+ * Mirrors fullPriceOf() in worker/pricing.js.
+ */
+function fullPriceOf(product) {
+  const price = Number(product.price) || 0;
+  const was = Number(product.wasPrice);
+  return isFinite(was) && was > price ? was : price;
+}
+
+/**
+ * What a piece costs right now, and what it was before. `was` is null when
+ * nothing is off, which is what callers key their strike-through off.
+ * A sale and a piece's own reduction never stack: the sale is taken off the
+ * original price, and the shopper gets whichever of the two is lower.
  * Rounded to whole euro — the catalogue is priced in whole euro.
  */
 function priceNow(product, sale, now = Date.now()) {
-  const full = Number(product.price) || 0;
-  if (!saleActive(sale, now)) return { price: full, was: null };
-  const reduced = Math.round(full * (1 - Number(sale.percent) / 100));
+  const full = fullPriceOf(product);
+  let price = Number(product.price) || 0;
+  if (saleActive(sale, now)) {
+    price = Math.min(price, Math.round(full * (1 - Number(sale.percent) / 100)));
+  }
   // A discount that rounds to no change isn't worth striking through.
-  if (reduced >= full) return { price: full, was: null };
-  return { price: reduced, was: full };
+  return { price, was: price < full ? full : null };
 }
 
-/** Card/grid price markup: the sale price with the old one struck through. */
+/** Card/grid price markup: the old price struck through, "20% off", the new one. */
 function priceMarkup(product, sale, now = Date.now()) {
-  const { price, was } = priceNow(product, sale, now);
-  const currency = product.currency || 'EUR';
+  return reductionMarkup(priceNow(product, sale, now), product.currency || 'EUR');
+}
+
+/** The same, for a price already worked out by priceNow(). */
+function reductionMarkup({ price, was }, currency = 'EUR') {
   if (was === null) return formatPrice(price, currency);
+  const off = Math.round((1 - price / was) * 100);
   return `<span class="price-was">${formatPrice(was, currency)}</span> ` +
+    (off > 0 ? `<span class="price-off">${off}% off</span> ` : '') +
     `<span class="price-now">${formatPrice(price, currency)}</span>`;
 }
 
@@ -410,6 +429,7 @@ if (typeof window !== 'undefined') {
     saleActive,
     priceNow,
     priceMarkup,
+    reductionMarkup,
     lazyPlayVideos
   };
 }

@@ -186,9 +186,15 @@ lining up with the cards; a test measures it in pixels.
 
 Fields: `id`, `name`, `slug`, `description`, `size`, `price`, `currency`,
 `featured`, `category`, `available`, `createdAt`, `images`, `videos`, plus
-optional `soldAt`, `dropAt`, `keepsake`.
+optional `soldAt`, `dropAt`, `keepsake`, `wasPrice`.
 
 - `available: false` → sold. Page stays live showing SOLD, appears in Archive.
+- `wasPrice` → the piece is reduced: `price` is the new, charged price and
+  `wasPrice` the old one, shown struck through with the % off. Never put the
+  original in `price`. It doesn't stack with a site-wide sale (the lower price
+  wins), and `src/js/product-page.js` and `scripts/build.js` each carry a copy
+  of the markup, as product pages don't load `products.js`. Promo codes are off
+  when a reduced piece is in the bag.
 - `reserved: true` → on hold for a buyer. The piece **stays in the shop** with
   a "Reserved" tag and no way to buy it, and reaches the Archive only when it
   is actually ticked Sold — so a hold that falls through is undone by unticking

@@ -356,12 +356,7 @@
           </div>
           <div class="cart-item-details">
             <h3 class="cart-item-title">${item.name}</h3>
-            <p class="cart-item-price">${(() => {
-              const { price, was } = currentPriceOf(item);
-              const now = window.ProductsAPI.formatPrice(price, item.currency);
-              return was === null ? now
-                : `<span class="price-was">${window.ProductsAPI.formatPrice(was, item.currency)}</span> <span class="price-now">${now}</span>`;
-            })()}</p>
+            <p class="cart-item-price">${window.ProductsAPI.reductionMarkup(currentPriceOf(item), item.currency)}</p>
           </div>
           <button class="cart-item-remove" data-id="${item.id}" aria-label="Remove ${item.name} from cart">
             <svg width="20" height="20" viewBox="0 0 20 20" fill="none" xmlns="http://www.w3.org/2000/svg">

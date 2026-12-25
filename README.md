@@ -168,6 +168,22 @@ The sale stops itself at the end time. No piece's own price is changed, so
 there is nothing to undo and no risk of prices staying low — "End it now" just
 clears the setting early.
 
+### Reducing one piece
+
+On the admin page, open the piece and fill in **Price reduction**: either a
+percentage or the new price, and the other fills itself in. Leave Price as the
+original figure. Shoppers see the old price struck through, the percentage off
+and the new price, and checkout charges the new price. Clear both boxes to end
+it; there is no end date.
+
+By hand in `products.json`, `price` is the new price and `wasPrice` the old one.
+
+If a site-wide sale runs at the same time the two don't add together: the sale
+is worked out on the original price and the shopper gets whichever is lower.
+
+Irish price reduction rules require the old price shown to be the lowest one
+charged for that piece in the previous 30 days. The site doesn't check this.
+
 ### Scheduling a drop
 
 Tick **Schedule this piece as a drop** on the admin page and set the date and
@@ -187,7 +203,8 @@ page; Stripe checks it, applies the discount and counts the uses. Switching a
 code off stops it working immediately. Nothing on the site needs republishing.
 
 Codes and a sale never combine: while a sale is running the payment page
-doesn't offer the code field, so nobody can take a code off a sale price.
+doesn't offer the code field, so nobody can take a code off a sale price. The
+same applies when a piece with its own reduction is in the bag.
 
 ### Changing the postage rates
 

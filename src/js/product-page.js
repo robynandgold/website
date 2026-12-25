@@ -259,6 +259,8 @@
       if (res.ok) products = await res.json();
     } catch (e) { return; }
 
+    const sale = await loadSale();
+
     // Same category first, then anything else listed. Mirrors relatedTo() in
     // scripts/build.js so this matches the links already in the markup. A
     // piece awaiting its drop belongs here — it's on the shop shelf too — but
@@ -274,7 +276,7 @@
     if (others.length === 0) { section.hidden = true; return; }
 
     grid.innerHTML = others.map(product => {
-      const price = formatPrice(product.price, product.currency);
+      const price = priceMarkup(priceNow(product, sale), product.currency);
       const video = product.videos && product.videos[0];
       const image = product.images && product.images[0];
       const media = video
@@ -381,43 +383,67 @@
     });
   }
 
-  // ---- Sale ---------------------------------------------------------------
-  // The page is generated with the full price baked in, because a sale starts
-  // and ends on a clock rather than at build time. When one is running we
-  // rewrite the visible prices here — and the JSON-LD offer with them, so a
-  // crawler that runs JavaScript doesn't see a price that disagrees with the
-  // page. checkout.js applies the same reduction to what Stripe charges.
-  async function applySale() {
-    let sale;
-    try {
-      const res = await fetch('/data/sale.json', { cache: 'no-store' });
-      sale = res.ok ? await res.json() : null;
-    } catch (e) { return; }
-    if (!sale) return;
+  // ---- Reductions and sales -------------------------------------------------
+  // A piece's own reduction (`wasPrice`) is baked into the page. A site-wide
+  // sale can't be, because it starts and ends on a clock rather than at build
+  // time, so when one is running we rewrite the visible prices here — and the
+  // JSON-LD offer with them, so a crawler that runs JavaScript doesn't see a
+  // price that disagrees with the page. checkout.js charges the same figure.
+  let salePromise = null;
+  function loadSale() {
+    salePromise = salePromise || fetch('/data/sale.json', { cache: 'no-store' })
+      .then(res => (res.ok ? res.json() : null))
+      .catch(() => null);
+    return salePromise;
+  }
 
-    const percent = Number(sale.percent);
-    if (!isFinite(percent) || percent <= 0 || percent >= 100) return;
+  // The percentage off everything right now, or 0. Mirrors saleActive() in
+  // products.js, which product pages don't load.
+  function salePercent(sale) {
+    const percent = Number(sale && sale.percent);
+    if (!isFinite(percent) || percent <= 0 || percent >= 100) return 0;
     const now = Date.now();
-    if (sale.startsAt && !isNaN(Date.parse(sale.startsAt)) && Date.parse(sale.startsAt) > now) return;
-    if (sale.endsAt && !isNaN(Date.parse(sale.endsAt)) && Date.parse(sale.endsAt) <= now) return;
+    if (sale.startsAt && !isNaN(Date.parse(sale.startsAt)) && Date.parse(sale.startsAt) > now) return 0;
+    if (sale.endsAt && !isNaN(Date.parse(sale.endsAt)) && Date.parse(sale.endsAt) <= now) return 0;
+    return percent;
+  }
 
-    const full = Number(currentProduct.price) || 0;
-    const reduced = Math.round(full * (1 - percent / 100));
-    if (!(reduced < full)) return;
+  // Mirrors priceNow() in products.js: a sale comes off the original price and
+  // never stacks on a piece's own reduction; the lower of the two is charged.
+  function priceNow(product, sale) {
+    let price = Number(product.price) || 0;
+    const wasPrice = Number(product.wasPrice);
+    const full = isFinite(wasPrice) && wasPrice > price ? wasPrice : price;
+    const percent = salePercent(sale);
+    if (percent) price = Math.min(price, Math.round(full * (1 - percent / 100)));
+    return { price, was: price < full ? full : null };
+  }
+
+  function priceMarkup({ price, was }, currency) {
+    if (was === null) return formatPrice(price, currency);
+    const off = Math.round((1 - price / was) * 100);
+    return `<span class="price-was">${formatPrice(was, currency)}</span> ` +
+      (off > 0 ? `<span class="price-off">${off}% off</span> ` : '') +
+      `<span class="price-now">${formatPrice(price, currency)}</span>`;
+  }
+
+  async function applySale() {
+    // A sold piece keeps the price it sold at.
+    if (currentProduct.available === false) return;
+    const current = priceNow(currentProduct, await loadSale());
+    // Nothing further off than the page already says.
+    if (current.price >= Number(currentProduct.price)) return;
 
     const currency = currentProduct.currency || 'EUR';
-    const was = `<span class="price-was">${formatPrice(full, currency)}</span>`;
-    const nowMarkup = `<span class="price-now">${formatPrice(reduced, currency)}</span>`;
-
+    const reduced = current.price;
     const priceEl = document.querySelector('.product-detail-price');
-    if (priceEl) priceEl.innerHTML = `${was} ${nowMarkup}`;
+    if (priceEl) priceEl.innerHTML = priceMarkup(current, currency);
     const psbPrice = document.getElementById('psb-price');
-    if (psbPrice) psbPrice.innerHTML = nowMarkup;
+    if (psbPrice) psbPrice.innerHTML = `<span class="price-now">${formatPrice(reduced, currency)}</span>`;
 
     // Keep the piece's own data in step, so anything added to the cart from
     // this page carries the sale price rather than the printed one.
     currentProduct.price = reduced;
-    currentProduct.fullPrice = full;
 
     document.querySelectorAll('script[type="application/ld+json"]').forEach(el => {
       try {

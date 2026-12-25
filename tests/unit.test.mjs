@@ -11,7 +11,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { saleActive, priceFor } from '../worker/pricing.js';
+import { saleActive, priceFor, isReduced } from '../worker/pricing.js';
 import {
   SHIPPING_ZONES,
   ALLOWED_COUNTRIES,
@@ -217,6 +217,41 @@ describe('sale pricing: the till agrees with the shelf', () => {
   });
 });
 
+describe('a reduction on one piece', () => {
+  const sale = percent => ({ percent, endsAt: future(HOUR) });
+  const piece = { price: 800, wasPrice: 1000, currency: 'EUR' };
+  const cases = [
+    ['on its own', piece, {}, 800, 1000],
+    ['a smaller sale does not stack or raise it', piece, sale(10), 800, 1000],
+    ['a bigger sale wins, off the original price', piece, sale(30), 700, 1000],
+    ['the same percentage changes nothing', piece, sale(20), 800, 1000],
+    ['a lower old price is ignored', { price: 800, wasPrice: 700 }, {}, 800, null],
+    ['an equal old price is ignored', { price: 800, wasPrice: 800 }, {}, 800, null],
+    ['nonsense is ignored', { price: 800, wasPrice: 'abc' }, {}, 800, null],
+    ['null is ignored', { price: 800, wasPrice: null }, sale(20), 640, 800],
+  ];
+  for (const [label, p, s, price, was] of cases) {
+    test(label, () => {
+      assert.deepEqual({ ...API.priceNow(p, s) }, { price, was });
+      assert.equal(priceFor(p, s), price, 'the till disagrees with the shelf');
+    });
+  }
+  test('checkout can tell a reduced piece from a full-price one', () => {
+    assert.equal(isReduced(piece), true);
+    assert.equal(isReduced({ price: 800 }), false);
+    assert.equal(isReduced({ price: 800, wasPrice: 700 }), false);
+  });
+  test('shows old price, percentage, new price, in the shop and the build alike', () => {
+    const text = html => html.replace(/<[^>]+>/g, '').replace(/,|\.00/g, '');
+    assert.equal(text(API.priceMarkup(piece, {})), '€1000 20% off €800');
+    assert.equal(text(BUILD.priceMarkup(piece)), '€1000 20% off €800');
+    assert.equal(text(BUILD.priceMarkup({ price: 800 })), '€800');
+  });
+  test('a sold piece shows only what it sold for', () => {
+    assert.ok(!BUILD.priceMarkup({ ...piece, available: false }).includes('price-was'));
+  });
+});
+
 describe('keepsakes', () => {
   test('only an explicit flag counts', () => {
     assert.equal(API.isKeepsake({ keepsake: true }), true);
@@ -254,6 +289,9 @@ describe('the catalogue is well formed', () => {
       assert.ok(Number.isFinite(p.price) && p.price > 0, `${p.slug}: bad price ${p.price}`);
       assert.equal(p.price, Math.round(p.price), `${p.slug}: fractional price`);
       assert.equal(p.currency, 'EUR', `${p.slug}: unexpected currency`);
+      if (p.wasPrice !== undefined) {
+        assert.ok(p.wasPrice > p.price, `${p.slug}: the old price ${p.wasPrice} is not above ${p.price}`);
+      }
     }
   });
   test('every referenced image and video exists on disk', () => {
@@ -902,6 +940,11 @@ describe('drop a hint (/api/hint)', async () => {
     const sale = { percent: 20, startsAt: past(HOUR), endsAt: future(HOUR) };
     const html = hint.hintEmailHtml({ fromName: 'A', toName: 'B', product: { ...live, price: 100 }, sale });
     assert.ok(html.includes('€80.00') && html.includes('line-through'));
+  });
+
+  test("the email shows a piece's own reduction", () => {
+    const html = hint.hintEmailHtml({ fromName: 'A', toName: 'B', product: { ...live, price: 80, wasPrice: 100 }, sale: null });
+    assert.ok(html.includes('€100.00</span> 20% off €80.00'));
   });
 
   // The handler, against an in-memory stand-in for D1, the static assets and

@@ -558,6 +558,21 @@
           </div>
 
           <div style="margin-bottom:1.6rem;">
+            <p class="section-label">Price reduction <span style="font-size:0.75rem;text-transform:none;letter-spacing:0;color:var(--muted);">(optional, this piece only)</span></p>
+            <div class="form-grid">
+              <div class="field">
+                <label for="f-reduced-percent">Reduce by (%)</label>
+                <input type="number" id="f-reduced-percent" placeholder="e.g. 20" min="1" max="99" step="1" />
+              </div>
+              <div class="field">
+                <label for="f-reduced-price">Or new price (EUR)</label>
+                <input type="number" id="f-reduced-price" placeholder="e.g. 960" min="1" step="1" />
+              </div>
+            </div>
+            <p class="featured-note ok" id="reduction-note" style="margin-top:0.6rem;"></p>
+          </div>
+
+          <div style="margin-bottom:1.6rem;">
             <p class="section-label">Listing options</p>
             <div class="toggle-row">
               <label class="toggle-field">
@@ -697,7 +712,8 @@
             Every available piece shows the reduced price with the old one struck through, and the
             checkout charges the reduced price too. Leave the start blank to begin straight away.
             The sale stops itself at the end time — nothing needs switching off, and no piece's own
-            price is changed, so prices return to normal by themselves.
+            price is changed, so prices return to normal by themselves. A piece with its own reduction shows
+            whichever price is lower; the two never add together.
           </p>
 
           <p class="section-label" style="margin-top:2.4rem;">Create a promo code</p>
@@ -730,7 +746,7 @@
             counts the uses, so a code can't be shared past its limit or used after it expires.
             Switching a code off stops it working straight away; codes that have already been used
             stay listed so the record survives. Codes and a sale never combine: while a sale is
-            running the payment page doesn't offer the code field at all.
+            running, or a reduced piece is in the bag, the payment page doesn't offer the code field at all.
           </p>
         </div>
 
@@ -962,6 +978,68 @@
       applyFeaturedCap(currentEditProduct?.id || null);
     });
 
+    // ── Price reduction on one piece ──────────────────────────────
+    // The form keeps Price as the original figure. A reduced piece is saved
+    // with `price` as the new, charged price and `wasPrice` as the original,
+    // so everything that reads `price` (checkout, Insights) needs no special case.
+    // Whichever of the two boxes was typed in last drives the other.
+    let reductionByPercent = false;
+    const numberIn = id => parseFloat(document.getElementById(id).value);
+
+    /** The new price in whole euro, or null when the piece isn't reduced. */
+    function reducedPrice() {
+      const v = numberIn('f-reduced-price');
+      return isFinite(v) ? Math.round(v) : null;
+    }
+
+    /** What the shopper is charged: the new price if there is one. */
+    function chargedPrice() {
+      return reducedPrice() ?? (numberIn('f-price') || 0);
+    }
+
+    /** What's wrong with the reduction as typed, or ''. */
+    function reductionProblem() {
+      const reduced = reducedPrice();
+      if (reduced === null) {
+        return document.getElementById('f-reduced-percent').value.trim()
+          ? 'Enter a price first, and a reduction between 1 and 99%.' : '';
+      }
+      const full = numberIn('f-price') || 0;
+      if (reduced < 1 || reduced >= full) return 'The new price must be lower than the price above, and more than zero.';
+      return '';
+    }
+
+    function updateReduction() {
+      const full = numberIn('f-price') || 0;
+      const percentEl = document.getElementById('f-reduced-percent');
+      const priceEl = document.getElementById('f-reduced-price');
+      if (reductionByPercent) {
+        const percent = parseFloat(percentEl.value);
+        priceEl.value = full > 0 && percent > 0 && percent < 100 ? Math.round(full * (1 - percent / 100)) : '';
+      } else {
+        const reduced = reducedPrice();
+        percentEl.value = reduced !== null && reduced > 0 && reduced < full ? Math.round((1 - reduced / full) * 100) : '';
+      }
+      const note = document.getElementById('reduction-note');
+      const problem = reductionProblem();
+      const reduced = reducedPrice();
+      note.className = problem ? 'featured-note full' : 'featured-note ok';
+      if (problem) {
+        note.textContent = problem;
+      } else if (reduced === null) {
+        note.textContent = 'Leave both blank for no reduction.';
+      } else {
+        const euro = n => '€' + n.toLocaleString('en-IE');
+        note.innerHTML = `<span>Shoppers see <s>${euro(full)}</s> ${Math.round((1 - reduced / full) * 100)}% off <strong>${euro(reduced)}</strong>, and pay ${euro(reduced)}. `
+          + 'The old price has to be the lowest you charged for this piece in the last 30 days. Clear both boxes to end the reduction.</span>';
+      }
+      updateCostNote();
+    }
+
+    document.getElementById('f-reduced-percent').addEventListener('input', () => { reductionByPercent = true; updateReduction(); });
+    document.getElementById('f-reduced-price').addEventListener('input', () => { reductionByPercent = false; updateReduction(); });
+    document.getElementById('f-price').addEventListener('input', updateReduction);
+
     // ── What you paid (private) ───────────────────────────────────
     // Buying prices are kept in the Worker's D1 database, never in
     // products.json: the repository is public and the catalogue is served
@@ -1014,7 +1092,7 @@
     function updateCostNote() {
       const note = document.getElementById('cost-note');
       if (!note) return;
-      const price = parseFloat(document.getElementById('f-price').value) || 0;
+      const price = chargedPrice();
       const cost = parseFloat(document.getElementById('f-cost').value);
       if (!isFinite(cost) || cost <= 0 || price <= 0) {
         note.className = 'featured-note ok';
@@ -1033,7 +1111,6 @@
     }
 
     document.getElementById('f-cost').addEventListener('input', updateCostNote);
-    document.getElementById('f-price').addEventListener('input', updateCostNote);
 
     document.getElementById('f-featured').addEventListener('change', () => {
       const note = document.getElementById('featured-note');
@@ -1053,7 +1130,7 @@
     // differs asks first, so a half-finished edit isn't lost to a stray click.
     let formBaseline = '';
     function formSnapshot() {
-      const ids = ['f-name', 'f-description', 'f-size', 'f-price', 'f-cost', 'f-category',
+      const ids = ['f-name', 'f-description', 'f-size', 'f-price', 'f-reduced-percent', 'f-reduced-price', 'f-cost', 'f-category',
         'f-sold', 'f-reserved', 'f-featured', 'f-keepsake', 'f-drop-enabled', 'f-drop-datetime', 'f-drop-preview'];
       const vals = ids.map(id => {
         const el = document.getElementById(id);
@@ -2066,7 +2143,9 @@
             ? `<img class="product-pick-thumb" src="..${product.images[0]}" alt="" loading="lazy" decoding="async" onerror="this.removeAttribute('src')" />`
             : `<div class="product-pick-thumb"></div>`;
           const held = product.reserved === true && product.available !== false;
-          const status = product.available === false ? 'Sold' : `€${product.price}`;
+          const status = product.available === false ? 'Sold'
+            : Number(product.wasPrice) > product.price ? `€${product.price} (was €${product.wasPrice})`
+            : `€${product.price}`;
           const dropsFuture = isScheduled(product);
           const badge = (held ? ' <span class="product-pick-drop-badge">◷ Reserved</span>' : '')
             + (dropsFuture ? ' <span class="product-pick-drop-badge">◷ Drop</span>' : '')
@@ -2080,6 +2159,7 @@
           item.dataset.slug = product.slug;
           item.dataset.search = [product.name, product.size, product.category, product.price,
             product.available === false ? 'sold' : '', product.reserved ? 'reserved' : '',
+            Number(product.wasPrice) > product.price ? 'reduced' : '',
             product.keepsake ? 'keepsake' : '', product.featured ? 'pinned' : '']
             .filter(Boolean).join(' ').toLowerCase();
           item.className = 'product-pick-item'
@@ -2278,7 +2358,10 @@
       document.getElementById('f-slug').value = product.slug || '';
       document.getElementById('f-description').value = product.description || '';
       setSizeValue(product.size || '');
-      document.getElementById('f-price').value = product.price || '';
+      const isReduced = Number(product.wasPrice) > product.price;
+      document.getElementById('f-price').value = (isReduced ? product.wasPrice : product.price) || '';
+      document.getElementById('f-reduced-price').value = isReduced ? product.price : '';
+      reductionByPercent = false;
       document.getElementById('f-category').value = product.category || 'rings';
       updateSizeVisibility();
       setDropValue(product.dropAt || '', product.previewDrop);
@@ -2293,7 +2376,7 @@
       // Costs live in the Worker, so they may still be in flight on first open.
       const costField = document.getElementById('f-cost');
       costField.value = costsBySlug[product.slug] !== undefined ? costsBySlug[product.slug] : '';
-      updateCostNote();
+      updateReduction();
       loadCosts().then(costs => {
         if (currentEditProduct !== product) return;   // a different piece was picked meanwhile
         // Only fill in the stored cost if nothing has been typed since opening.
@@ -2732,10 +2815,10 @@
       const headline = document.getElementById('edit-headline');
       headline.hidden = true;
       headline.removeAttribute('src');
-      ['f-name', 'f-slug', 'f-description', 'f-size', 'f-price', 'f-cost'].forEach(id => {
+      ['f-name', 'f-slug', 'f-description', 'f-size', 'f-price', 'f-reduced-percent', 'f-reduced-price', 'f-cost'].forEach(id => {
         document.getElementById(id).value = '';
       });
-      updateCostNote();
+      updateReduction();
       document.getElementById('f-category').value = 'rings';
       updateSizeVisibility();
       setDropValue('');
@@ -3039,6 +3122,7 @@
 
       if (!name || !slug) { setStatus('error', 'Please enter at least a name.'); return; }
       if (categoryHasSize() && !document.getElementById('f-size').value) { setStatus('error', 'Please select a ring size.'); return; }
+      if (reductionProblem()) { setStatus('error', `Price reduction: ${reductionProblem()}`); return; }
       // A piece can't be both sold and dropping later. The Sold box stamps
       // soldAt and sends the piece to the Archive, so paired with a drop it's
       // always a mistake.
@@ -3088,7 +3172,9 @@
           slug,
           description: document.getElementById('f-description').value.trim(),
           size:        categoryHasSize() ? document.getElementById('f-size').value.trim() : '',
-          price:       parseFloat(document.getElementById('f-price').value) || 0,
+          // What is charged. A reduced piece also records the price it was.
+          price:       chargedPrice(),
+          ...(reducedPrice() !== null ? { wasPrice: numberIn('f-price') } : {}),
           currency:    'EUR',
           // Never featured once sold, as the Stripe webhook also ensures.
           featured:    document.getElementById('f-featured').checked && !document.getElementById('f-sold').checked,
@@ -3165,6 +3251,7 @@
 
     // Load the featured cap state on first paint (public read, no auth needed)
     ensureFeaturedState();
+    updateReduction();
   </script>
 </body>
 </html>

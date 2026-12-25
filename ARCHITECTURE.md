@@ -88,8 +88,8 @@ compare; `/api/view` is public and writes nothing but a daily tally.
   `checkout.js`) and Stripe validates it, applies the percentage, enforces the
   expiry and counts redemptions. No discount is ever computed from anything the
   browser sends, so a bug here cannot mis-charge an order — the worst case is a
-  code that doesn't exist. `allow_promotion_codes` is set to `!saleActive(sale)`,
-  so while a sale is running Stripe doesn't offer the code field at all — a code
+  code that doesn't exist. `allow_promotion_codes` is set to `!saleActive(sale) && !anyReduced`,
+  so while a sale is running, or a piece in the bag has its own reduction, Stripe doesn't offer the code field at all — a code
   can never be stacked on an already-reduced price, however checkout is
   reached.
 - **`/api/abandoned`** (`abandoned.js`) — checkouts started and never paid
@@ -166,6 +166,10 @@ compare; `/api/view` is public and writes nothing but a daily tally.
   rather than risk charging full price for something the shop is showing
   reduced. A missing file is a definite "no sale", not an outage. Sold pieces
   in the Archive keep their original prices.
+- **Reduction on one piece** (optional): `price` is always what is charged, and
+  `wasPrice` is the old price shown struck through. It never stacks with a
+  site-wide sale: `priceFor()` takes the sale off `wasPrice` and charges the
+  lower of the two. A sold piece shows only the price it sold at.
 - **Cart** is `localStorage` (`cart.js`) — one of each piece only, since
   everything is one of a kind. Nothing is reserved until payment.
 - **Drops** (optional per piece): a product can carry a `dropAt` (ISO UTC
@@ -251,7 +255,7 @@ nothing to drift. Each line carries `metadata.product_id` and
 `quantity: 1`, because every piece is one of a kind.
 
 The price is always `priceFor(product, sale)` from `worker/pricing.js`: the
-catalogue price less any running sale. **Never anything the browser sent.** If
+catalogue price less any reduction or running sale. **Never anything the browser sent.** If
 the catalogue or the sale config can't be read, checkout fails closed rather
 than guess.
 
@@ -262,7 +266,7 @@ than guess.
 | `mode: 'payment'` | One-off purchases; nothing recurring |
 | `expires_at` now + 35 min | A lapsed checkout must not sit on a one-of-a-kind piece. Stripe's minimum is 30; the extra 5 covers clock skew |
 | `after_expiration.recovery` | Issues the resume link the recovery email sends |
-| `allow_promotion_codes: !saleActive(sale)` | The code field — withdrawn while a sale runs so a code can't stack on an already-reduced price |
+| `allow_promotion_codes: !saleActive(sale) && !anyReduced` | The code field — withdrawn while a sale runs or a reduced piece is in the bag, so a code can't stack on an already-reduced price |
 | `shipping_address_collection` | ~200 countries, from `ALLOWED_COUNTRIES` in `worker/shipping.js` |
 | `shipping_options` | **One** tier for one destination — the country the shopper chose in the cart, else Cloudflare's `request.cf.country`. Stripe shows every rate it is handed to every buyer without matching them to the address typed in, so offering one avoids a shopper picking the wrong one. With no country at all, all three are offered |
 | `metadata` | `product_ids`, plus `sale_percent` when a sale is on and `quoted_for` (the destination the postage was quoted against). This is what makes the abandoned-checkout view possible |

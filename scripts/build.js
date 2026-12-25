@@ -60,6 +60,21 @@ function formatPrice(price, currency = 'EUR') {
   return `${symbol}${Number(price).toFixed(2)}`;
 }
 
+// The price as shoppers see it: a reduced piece shows its old price struck
+// through, the percentage off, then the new price. `price` is always what is
+// charged. Mirrors priceMarkup() in src/js/products.js, less the site-wide
+// sale, which runs on a clock and so is applied in the browser. A sold piece
+// shows only the price it sold at.
+function priceMarkup(product) {
+  const now = formatPrice(product.price, product.currency);
+  const was = Number(product.wasPrice);
+  if (product.available === false || !(was > product.price)) return now;
+  const off = Math.round((1 - product.price / was) * 100);
+  return `<span class="price-was">${formatPrice(was, product.currency)}</span> `
+    + (off > 0 ? `<span class="price-off">${off}% off</span> ` : '')
+    + `<span class="price-now">${now}</span>`;
+}
+
 // Build a concise meta description (~155 chars) from the product copy.
 // For a piece with only a given name, the snippet opens with what the piece
 // is ("9ct Yellow Gold Lab-grown Diamond Ring.") in place of its one-line
@@ -283,7 +298,7 @@ function cardMarkup(product, linkPrefix) {
   // src/js/products.js: a drop date on a piece already held promises
   // something the shopper can't have.
   const scheduled = !reserved && isScheduled(product);
-  const price = formatPrice(product.price, product.currency);
+  const price = priceMarkup(product);
   const image = (product.images || [])[0];
   const media = image
     ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(product.name)}" class="product-card-image" width="600" height="600" loading="lazy" />`
@@ -542,7 +557,7 @@ function hintMarkup() {
 function infoMarkup(product) {
   const isSold = product.available === false;
   const reserved = isReserved(product);
-  const price = formatPrice(product.price, product.currency);
+  const price = priceMarkup(product);
 
   // The buy button is never written into the page for a sold or reserved
   // piece, rather than written and then hidden, so there is nothing for a
@@ -1012,5 +1027,5 @@ module.exports = {
   isPubliclyLive, isScheduled, isListed, isSitemapEligible,
   dropLabel, metaDescription, deriveMaterial, descriptorFor, ukSize, relatedTo,
   skuFor, SKU_MAX, SHIPPING_ZONES_SEO, setHidden, isReserved,
-  homepagePicks, rotationWeek,
+  homepagePicks, rotationWeek, priceMarkup,
 };

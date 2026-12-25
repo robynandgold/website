@@ -7,7 +7,7 @@
 import Stripe from 'stripe';
 import { Buffer } from 'node:buffer';
 import { purchaseAllowed } from './vip.js';
-import { saleActive, priceFor } from './pricing.js';
+import { saleActive, priceFor, isReduced } from './pricing.js';
 import {
   ALLOWED_COUNTRIES,
   resolveShippingCountry,
@@ -163,6 +163,7 @@ export async function handleCheckout(request, env) {
     const byId = new Map(products.map((p) => [String(p.id), p]));
     const unavailable = [];
     const line_items = [];
+    let anyReduced = false;
 
     for (const item of items) {
       const product = byId.get(String(item.id));
@@ -185,6 +186,7 @@ export async function handleCheckout(request, env) {
         unavailable.push({ id: item.id, name: product.name });
         continue;
       }
+      if (isReduced(product)) anyReduced = true;
       line_items.push({
         price_data: {
           currency: String(product.currency || env.STRIPE_CURRENCY || 'eur').toLowerCase(),
@@ -193,7 +195,7 @@ export async function handleCheckout(request, env) {
             description: product.description || undefined,
             metadata: { product_id: product.id },
           },
-          // Priced from the catalogue, reduced by any running sale — never
+          // Priced from the catalogue, less any reduction or sale — never
           // from anything the browser sent.
           unit_amount: Math.round(priceFor(product, sale) * 100),
         },
@@ -236,8 +238,10 @@ export async function handleCheckout(request, env) {
       // Withdrawn while a sale is running: the line items are already reduced,
       // and Stripe would apply a code on top of that. Doing it here rather
       // than in the admin page means it holds however the checkout is reached
-      // — the field simply isn't offered.
-      allow_promotion_codes: !saleActive(sale),
+      // — the field simply isn't offered. The same goes for a bag holding a
+      // piece with its own reduction: Stripe takes a code off the whole order,
+      // so it can't be kept off that one piece.
+      allow_promotion_codes: !saleActive(sale) && !anyReduced,
       line_items,
       shipping_address_collection: {
         allowed_countries: ALLOWED_COUNTRIES,

@@ -168,6 +168,14 @@ The sale stops itself at the end time. No piece's own price is changed, so
 there is nothing to undo and no risk of prices staying low — "End it now" just
 clears the setting early.
 
+### Changing the banner
+
+**Discounts** tab → **Banner message**: the text in the band across the top of every page, with an
+optional start and end (Irish time). With an end it comes down by itself;
+without one it stays until you press "Take it down". There is one message at a
+time, and it shows on the site two or three minutes after saving. A running
+sale announces itself in its own band above this one.
+
 ### Scheduling a drop
 
 Tick **Schedule this piece as a drop** on the admin page and set the date and

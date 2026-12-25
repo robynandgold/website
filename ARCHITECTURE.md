@@ -166,6 +166,9 @@ compare; `/api/view` is public and writes nothing but a daily tally.
   rather than risk charging full price for something the shop is showing
   reduced. A missing file is a definite "no sale", not an outage. Sold pieces
   in the Archive keep their original prices.
+- **Banner** (optional): `src/data/notice.json` holds a message and a start/end
+  instant, edited from the admin Discounts tab. `js/banners.js` shows it on every
+  page inside that window, so it takes itself down with no deploy.
 - **Cart** is `localStorage` (`cart.js`) — one of each piece only, since
   everything is one of a kind. Nothing is reserved until payment.
 - **Drops** (optional per piece): a product can carry a `dropAt` (ISO UTC

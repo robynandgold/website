@@ -842,6 +842,76 @@ describe('the sitemap', () => {
 });
 
 describe('the admin page', () => {
+  // GitHub's API stands in as one file that remembers what was last saved.
+  async function openBannerControls(notice, viewport) {
+    const page = await visit('/pages/add-product.html', { viewport });
+    const saves = [];
+    let current = JSON.stringify(notice);
+    await page.route('https://api.github.com/repos/robynandgold/website/contents/src/data/notice.json*', route => {
+      if (route.request().method() === 'PUT') {
+        const body = route.request().postDataJSON();
+        current = Buffer.from(body.content, 'base64').toString('utf8');
+        saves.push({ ...body, notice: JSON.parse(current) });
+        return route.fulfill({ status: 200, contentType: 'application/json', body: '{}' });
+      }
+      return route.fulfill({
+        status: 200, contentType: 'application/json',
+        body: JSON.stringify({ sha: 'abc123', content: Buffer.from(current).toString('base64') }),
+      });
+    });
+    page.on('dialog', d => d.accept());
+    await page.evaluate(() => {
+      document.getElementById('auth-gate').style.display = 'none';
+      githubToken = 'test-token';
+      switchMode('discounts');
+    });
+    await page.waitForSelector('#notice-save-btn:enabled');
+    return { page, saves };
+  }
+
+  test('the banner controls load, change and take down the notice', { skip: skip() }, async () => {
+    const { page, saves } = await openBannerControls({
+      message: 'Sparkle later ✨', startsAt: '', endsAt: '2099-07-04T11:00:00Z',
+    });
+    assert.equal(await page.inputValue('#f-notice-message'), 'Sparkle later ✨');
+    // 11:00 UTC in July is noon in Ireland.
+    assert.equal(await page.inputValue('#f-notice-ends'), '2099-07-04T12:00');
+
+    await page.fill('#f-notice-message', 'Back <b>soon</b> 🎄');
+    assert.equal(await page.textContent('#notice-preview'), 'Back <b>soon</b> 🎄');
+    await page.click('#notice-save-btn');
+    await page.waitForSelector('#notice-save-btn:enabled');
+    assert.deepEqual(saves[0].notice,
+      { message: 'Back <b>soon</b> 🎄', startsAt: '', endsAt: '2099-07-04T11:00:00.000Z' });
+    assert.equal(saves[0].sha, 'abc123');
+    assert.equal(saves[0].branch, 'main');
+    assert.match(await page.textContent('#notice-status'), /Saved/);
+
+    await page.click('#notice-end-btn');
+    await page.waitForSelector('#notice-save-btn:enabled');
+    assert.deepEqual(saves[1].notice, { message: '', startsAt: '', endsAt: '' });
+    assert.match(await page.textContent('#notice-current'), /No banner/);
+    await page.close();
+  });
+
+  test('the banner controls refuse an empty message or an impossible window', { skip: skip() }, async () => {
+    const { page, saves } = await openBannerControls({ message: '', startsAt: '', endsAt: '' }, { width: 390, height: 844 });
+    const attempt = async (message, starts, ends) => {
+      await page.fill('#f-notice-message', message);
+      await page.fill('#f-notice-starts', starts);
+      await page.fill('#f-notice-ends', ends);
+      await page.click('#notice-save-btn');
+      return page.textContent('#notice-status');
+    };
+    assert.match(await attempt('  ', '', ''), /Write a message/);
+    assert.match(await attempt('Hi', '', '2020-01-01T10:00'), /already passed/);
+    assert.match(await attempt('Hi', '2099-02-01T10:00', '2099-01-01T10:00'), /end before it started/);
+    assert.equal(saves.length, 0, 'a refused banner was saved anyway');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    assert.ok(overflow <= 0, `the Discounts tab scrolls sideways by ${overflow}px on a phone`);
+    await page.close();
+  });
+
   test('is behind the password gate', { skip: skip() }, async () => {
     const page = await visit('/pages/add-product.html');
     const gated = await page.evaluate(() => {

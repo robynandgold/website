@@ -366,7 +366,8 @@ a {
 }
 
 .sale-banner,
-.notice-banner {
+.notice-banner,
+.notice-preview {
   background: var(--accent);
   color: #f7f3ec;
   text-align: center;
@@ -376,7 +377,9 @@ a {
   padding: 0.55rem 1rem;
 }
 
-.notice-banner {
+/* .notice-preview is the admin page's copy, so it can't drift. */
+.notice-banner,
+.notice-preview {
   background: var(--ink);
 }
 

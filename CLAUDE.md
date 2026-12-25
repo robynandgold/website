@@ -76,7 +76,7 @@ npm run test:unit      # logic, catalogue, security — instant, no browser
 npm run test:integration   # real pages in Chromium
 ```
 
-Node's built-in runner; no dependencies. 301 tests in `tests/`:
+Node's built-in runner; no dependencies. 317 tests in `tests/`:
 
 - **`unit.test.mjs`** — the listed/buyable split, sale pricing, postage
   zones, the published `sku`, and catalogue integrity (unique slugs, media
@@ -264,6 +264,10 @@ ends by itself. If you change one side of that calculation, change the other:
 `priceNow()` in `src/js/products.js` and `priceFor()` in `worker/pricing.js`
 must agree, or the till and the shelf disagree. `npm run test:unit` checks
 exactly that against a shared table of cases.
+
+`src/data/notice.json` is the banner message above the header (`message`,
+`startsAt`, `endsAt`), written by the admin page's Discounts tab, which reads it
+back from GitHub, not the live site, which lags a save by a deploy.
 
 Writes come from three places — the admin page, the Stripe webhook (marking
 sold), and hand edits. Keep the shape identical across all three.

@@ -716,6 +716,42 @@
             whichever price is lower; the two never add together.
           </p>
 
+          <div id="banner-section">
+            <p class="section-label" style="margin-top:2.4rem;">Banner message</p>
+            <div id="notice-current" class="setup-banner" style="display:none;"><p></p></div>
+            <div class="promo-form">
+              <div class="field">
+                <label for="f-notice-message">Message</label>
+                <input type="text" id="f-notice-message" placeholder="e.g. Free gift wrapping this week" maxlength="120" />
+              </div>
+            </div>
+            <div class="promo-form">
+              <div class="field">
+                <label for="f-notice-starts">Starts (Irish time, optional)</label>
+                <input type="datetime-local" id="f-notice-starts" />
+              </div>
+              <div class="field">
+                <label for="f-notice-ends">Ends (Irish time, optional)</label>
+                <input type="datetime-local" id="f-notice-ends" />
+              </div>
+            </div>
+            <div id="notice-preview-wrap" style="display:none;margin-bottom:1.2rem;">
+              <p class="sales-section-title">Preview</p>
+              <div class="notice-preview" id="notice-preview"></div>
+            </div>
+            <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
+              <button class="btn btn-primary" id="notice-save-btn" style="width:auto;padding:0.7rem 1.6rem;">Put it up</button>
+              <button class="btn btn-ghost" id="notice-end-btn" style="width:auto;padding:0.7rem 1.4rem;display:none;">Take it down</button>
+            </div>
+            <p class="featured-note ok" id="notice-status" role="status" style="margin-top:0.8rem;"></p>
+            <p class="sales-note">
+              The band runs across the top of every page. There is one message at a time, so saving a
+              new one replaces what is there. Leave the start blank to begin straight away, and set an
+              end if it should come down by itself; with no end it stays until you take it down.
+              A site-wide sale announces itself in its own band above this one, so there is no need to mention it here.
+            </p>
+          </div>
+
           <p class="section-label" style="margin-top:2.4rem;">Create a promo code</p>
           <p class="featured-note full" id="promo-sale-note" style="display:none;margin:-0.3rem 0 1rem;"></p>
           <div class="promo-form">
@@ -1203,9 +1239,10 @@
 
       if (mode === 'discounts') {
         document.getElementById('page-heading').textContent = 'Discounts';
-        document.getElementById('page-intro').textContent = 'A sale across the whole shop, and promo codes shoppers can enter at checkout.';
+        document.getElementById('page-intro').textContent = 'A sale across the whole shop, the banner message at the top of every page, and promo codes shoppers can enter at checkout.';
         picker.style.display = 'none';
         loadSaleConfig();
+        loadNotice();
         loadPromos();
         return;
       }
@@ -1911,17 +1948,17 @@
       return sale;
     }
 
-    async function commitSale(sale, message) {
+    async function commitDataFile(path, data, message) {
       const token = await ensureToken();
       const headers = ghHeaders(token);
-      const url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${SALE_PATH}`;
+      const url = `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${path}`;
 
       // The file is committed, so it needs the current sha to replace it.
       let sha;
       const head = await fetch(url + `?ref=${GH_BRANCH}`, { headers, cache: 'no-store' });
       if (head.ok) sha = (await head.json()).sha;
 
-      const content = btoa(unescape(encodeURIComponent(JSON.stringify(sale, null, 2) + '\n')));
+      const content = btoa(unescape(encodeURIComponent(JSON.stringify(data, null, 2) + '\n')));
       const res = await fetch(url, {
         method: 'PUT',
         headers,
@@ -1929,9 +1966,11 @@
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error(err.message || 'Failed to save the sale');
+        throw new Error(err.message || 'Failed to save to GitHub');
       }
     }
+
+    const commitSale = (sale, message) => commitDataFile(SALE_PATH, sale, message);
 
     document.getElementById('sale-save-btn').addEventListener('click', async () => {
       const btn = document.getElementById('sale-save-btn');
@@ -1981,6 +2020,110 @@
       btn.disabled = false;
       btn.textContent = 'End it now';
       await loadSaleConfig();
+    });
+
+    // ── Banner (the notice band above the header) ─────────────────
+    // Held in src/data/notice.json, committed like the sale, and shown on every
+    // page by js/banners.js between its start and end.
+    const NOTICE_PATH = 'src/data/notice.json';
+    const NO_NOTICE = { message: '', startsAt: '', endsAt: '' };
+
+    function setNoticeStatus(kind, msg) {
+      const el = document.getElementById('notice-status');
+      el.className = kind === 'error' ? 'featured-note full' : 'featured-note ok';
+      el.textContent = msg || '';
+    }
+
+    function setNoticeBusy(busy) {
+      document.querySelectorAll('#banner-section input, #banner-section button')
+        .forEach(el => { el.disabled = busy; });
+    }
+
+    function updateNoticePreview() {
+      const message = document.getElementById('f-notice-message').value.trim();
+      document.getElementById('notice-preview-wrap').style.display = message ? '' : 'none';
+      document.getElementById('notice-preview').textContent = message;
+    }
+
+    function showNoticeState(notice) {
+      const now = Date.now();
+      const message = String(notice.message || '').trim();
+      const ended = notice.endsAt && Date.parse(notice.endsAt) <= now;
+      const active = !!message && !ended;
+      const scheduled = active && notice.startsAt && Date.parse(notice.startsAt) > now;
+      const when = iso => new Date(iso).toLocaleString('en-GB', {
+        timeZone: 'Europe/Dublin', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'
+      });
+
+      document.getElementById('f-notice-message').value = active ? message : '';
+      document.getElementById('f-notice-starts').value = active && notice.startsAt ? isoToIrishInput(notice.startsAt) : '';
+      document.getElementById('f-notice-ends').value = active && notice.endsAt ? isoToIrishInput(notice.endsAt) : '';
+
+      const until = notice.endsAt ? `until ${when(notice.endsAt)} Irish time` : 'with no end set';
+      const current = document.getElementById('notice-current');
+      current.style.display = '';
+      current.querySelector('p').textContent = scheduled
+        ? `A banner is scheduled from ${when(notice.startsAt)}, ${until}.`
+        : active ? `A banner is up, ${until}.` : 'No banner is up at the moment.';
+      document.getElementById('notice-end-btn').style.display = active ? '' : 'none';
+      document.getElementById('notice-save-btn').textContent = active ? 'Update the banner' : 'Put it up';
+      updateNoticePreview();
+    }
+
+    // Read from GitHub rather than the live site, which is a deploy behind for
+    // a couple of minutes after a save and would show the old message as current.
+    // The repo is public, so looking needs no login; only saving does.
+    async function loadNotice() {
+      setNoticeStatus('ok', '');
+      setNoticeBusy(true);
+      try {
+        const res = await fetch(
+          `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${NOTICE_PATH}?ref=${GH_BRANCH}`,
+          { headers: githubToken ? ghHeaders(githubToken) : {}, cache: 'no-store' });
+        if (!res.ok && res.status !== 404) throw new Error('GitHub did not answer');
+        showNoticeState(res.ok
+          ? JSON.parse(decodeURIComponent(escape(atob((await res.json()).content))))
+          : NO_NOTICE);
+      } catch (e) {
+        document.getElementById('notice-current').style.display = 'none';
+        setNoticeStatus('error', `Couldn\u2019t read the current banner (${e.message}). Open this tab again to retry.`);
+      }
+      setNoticeBusy(false);
+    }
+
+    async function saveNotice(notice, commitMessage, done) {
+      setNoticeBusy(true);
+      setNoticeStatus('ok', 'Saving…');
+      try {
+        await commitDataFile(NOTICE_PATH, notice, commitMessage);
+        showNoticeState(notice);
+        setNoticeStatus('ok', done);
+      } catch (e) {
+        setNoticeStatus('error', e.message);
+      }
+      setNoticeBusy(false);
+    }
+
+    document.getElementById('f-notice-message').addEventListener('input', updateNoticePreview);
+
+    document.getElementById('notice-save-btn').addEventListener('click', () => {
+      const message = document.getElementById('f-notice-message').value.trim();
+      const startsAt = irishInputToISO(document.getElementById('f-notice-starts').value);
+      const endsAt = irishInputToISO(document.getElementById('f-notice-ends').value);
+
+      if (!message) return setNoticeStatus('error', 'Write a message first.');
+      if (endsAt && Date.parse(endsAt) <= Date.now()) return setNoticeStatus('error', 'That end time has already passed.');
+      if (startsAt && endsAt && Date.parse(startsAt) >= Date.parse(endsAt)) {
+        return setNoticeStatus('error', 'The banner would end before it started.');
+      }
+      saveNotice({ message, startsAt, endsAt }, 'Banner: updated',
+        '✓ Saved. The site catches up in two or three minutes, once it redeploys.');
+    });
+
+    document.getElementById('notice-end-btn').addEventListener('click', () => {
+      if (!confirm('Take the banner down?')) return;
+      saveNotice(NO_NOTICE, 'Banner: taken down',
+        '✓ Taken down. It disappears from the site in two or three minutes.');
     });
 
     // ── Discounts (promo codes) ───────────────────────────────────

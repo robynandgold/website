@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <title>The Christmas quiz</title>
-  <meta name="claude:search" content="A Christmas trivia quiz with 20 multiple-choice questions on films, songs, food and Irish traditions. Each right answer lights a bauble on a tree, and the score can be copied at the end. Deep green with gold and red baubles." />
+  <meta name="claude:search" content="A Christmas Day quiz with 20 timed, multiple-choice general knowledge questions with an Irish slant. Each right answer lights a bauble on a tree, each player's name and answers are saved, and the score can be copied at the end. Deep green with gold and red baubles." />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Twenty questions on films, songs, food and Irish Christmas traditions. Light the whole tree if you can." />
+  <meta name="description" content="Twenty general knowledge questions for an Irish crowd, with some Christmas ones mixed in. Light the whole tree if you can." />
   <!-- Standalone page: shared by link only. It is deliberately not linked from
        the shop, not in the sitemap, and carries no shop header or footer. It is
        not in robots.txt either, because a crawler has to be able to fetch the
@@ -85,11 +85,18 @@
       font-size: 15px;
       font-variant-numeric: tabular-nums;
     }
-    .dots { display: flex; gap: 4px; margin: 10px 0 24px; }
+    .dots { display: flex; gap: 4px; margin: 10px 0 16px; }
     .dots i { flex: 1; height: 6px; border-radius: 3px; background: #2b5047; }
     .dots i.right { background: var(--gold); }
     .dots i.missed { background: var(--red); }
     .dots i.now { background: var(--ink); }
+
+    .clock { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .clock b { min-width: 3.2em; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .clock span { flex: 1; height: 6px; border-radius: 3px; background: #2b5047; overflow: hidden; }
+    .clock i { display: block; height: 100%; background: var(--ink); }
+    .clock.low b { color: #ff9d94; }
+    .clock.low i { background: #ff9d94; }
 
     .options { display: grid; gap: 10px; margin-top: 22px; }
     button {
@@ -175,7 +182,7 @@
 
     <section id="start">
       <h1>The Christmas quiz</h1>
-      <p>Twenty questions on films, songs, food and a few Irish traditions. Every right answer lights a bauble. Get all twenty and the star comes on.</p>
+      <p>Twenty general knowledge questions, plenty of them Irish and a few of them Christmassy. You have 35 seconds for each. Every right answer lights a bauble. Get all twenty and the star comes on.</p>
       <p class="muted">Play on your own, or read the questions out and let the room shout A, B, C or D.</p>
       <form id="begin-form">
         <label for="name">Your name or team name</label>
@@ -187,6 +194,7 @@
 
     <section id="play" hidden>
       <div class="status"><span id="count"></span><span id="tally"></span></div>
+      <div class="clock" id="clock"><b id="seconds"></b><span><i id="bar"></i></span></div>
       <div class="dots" id="dots" aria-hidden="true"></div>
       <h2 id="question" tabindex="-1"></h2>
       <div class="options" id="options"></div>
@@ -220,23 +228,28 @@
     const QUESTIONS = window.QUIZ_QUESTIONS;
     const TOTAL = QUESTIONS.length;
     const LETTERS = ['A', 'B', 'C', 'D'];
+    const LIMIT = 35;        // seconds per question
+    const NONE = -1;         // the pick recorded when time runs out
     const KEY = 'christmas-quiz';
     const $ = id => document.getElementById(id);
     let picks = [];          // the option chosen for each question so far
     let at = 0;              // the question on screen
+    let deadline = 0;        // when the question on screen runs out of time
+    let ticker;
     let name = '';
     let id = '';             // names this attempt, so a retry can't save it twice
     let sent = false;        // whether the server has this attempt
 
     // A phone often reloads a tab after a trip to another app, so the answers
     // are kept until the tab closes. Storage can be blocked; play on without it.
-    const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ picks, at, name, id, sent })); } catch {} };
+    const save = () => { try { sessionStorage.setItem(KEY, JSON.stringify({ picks, at, deadline, name, id, sent })); } catch {} };
     const forget = () => { try { sessionStorage.removeItem(KEY); } catch {} };
     const saved = () => {
       try {
         const s = JSON.parse(sessionStorage.getItem(KEY));
         const ok = s && Array.isArray(s.picks) && s.picks.length <= TOTAL
-          && s.picks.every(p => [0, 1, 2, 3].includes(p))
+          && s.picks.every(p => [NONE, 0, 1, 2, 3].includes(p))
+          && Number.isFinite(s.deadline)
           && Number.isInteger(s.at) && s.at >= 0 && s.at <= s.picks.length && s.at <= TOTAL
           && typeof s.name === 'string' && s.name && typeof s.id === 'string' && s.id;
         return ok ? s : null;
@@ -285,12 +298,37 @@
         `<button class="option" type="button" data-i="${i}"><b>${LETTERS[i]}</b><span>${text}</span><em></em></button>`).join('');
       $('feedback').hidden = true;
       drawStatus();
-      if (picks.length > at) reveal();
+      if (picks.length > at) reveal(); else startClock();
       window.scrollTo(0, 0);
       $('question').focus({ preventScroll: true });
     }
 
+    // Runs off a fixed deadline, so switching apps or reloading doesn't buy time.
+    function startClock() {
+      clearInterval(ticker);
+      ticker = setInterval(tick, 200);
+      tick();
+    }
+
+    function tick() {
+      const left = Math.min(LIMIT, Math.max(0, (deadline - Date.now()) / 1000));
+      $('seconds').textContent = `${Math.ceil(left)} sec`;
+      $('bar').style.width = `${left / LIMIT * 100}%`;
+      $('clock').classList.toggle('low', left <= 10);
+      if (!left) answer(NONE);
+    }
+
+    function answer(pick) {
+      if (picks.length > at) return;
+      picks.push(pick);
+      save();
+      reveal();
+      $('next').focus({ preventScroll: true });
+      $('next').scrollIntoView({ block: 'nearest' });
+    }
+
     function reveal() {
+      clearInterval(ticker);
       const item = QUESTIONS[at];
       const pick = picks[at];
       for (const button of $('options').children) {
@@ -305,7 +343,7 @@
         }
       }
       $('feedback').hidden = false;
-      $('fact').textContent = `${right(at) ? 'Correct.' : 'Not this time.'} ${item.f}`;
+      $('fact').textContent = `${right(at) ? 'Correct.' : pick === NONE ? 'Time’s up.' : 'Not this time.'} ${item.f}`;
       $('next').textContent = at === TOTAL - 1 ? 'See your score' : 'Next question';
       drawStatus();
     }
@@ -325,7 +363,7 @@
       $('remark').textContent = remark;
       $('shared').textContent = '';
       $('answers').innerHTML = QUESTIONS.map((item, i) =>
-        `<li>${item.q}<strong>${item.o[item.a]}</strong>${right(i) ? '' : `<span class="muted">You said ${item.o[picks[i]]}</span>`}</li>`).join('');
+        `<li>${item.q}<strong>${item.o[item.a]}</strong>${right(i) ? '' : `<span class="muted">${picks[i] === NONE ? 'You ran out of time' : `You said ${item.o[picks[i]]}`}</span>`}</li>`).join('');
       window.scrollTo(0, 0);
       $('verdict').focus({ preventScroll: true });
       submit();
@@ -359,6 +397,7 @@
     function restart() {
       picks = [];
       at = 0;
+      deadline = Date.now() + LIMIT * 1000;
       sent = false;
       id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
       save();
@@ -375,15 +414,11 @@
     $('again').addEventListener('click', restart);
     $('options').addEventListener('click', e => {
       const button = e.target.closest('.option');
-      if (!button || picks.length > at) return;
-      picks.push(Number(button.dataset.i));
-      save();
-      reveal();
-      $('next').focus({ preventScroll: true });
-      $('next').scrollIntoView({ block: 'nearest' });
+      if (button) answer(Date.now() < deadline ? Number(button.dataset.i) : NONE);
     });
     $('next').addEventListener('click', () => {
       at += 1;
+      deadline = Date.now() + LIMIT * 1000;
       save();
       at === TOTAL ? finish() : drawQuestion();
     });
@@ -399,7 +434,7 @@
 
     const before = saved();
     if (before) {
-      ({ picks, at, name, id, sent } = before);
+      ({ picks, at, deadline, name, id, sent } = before);
       at === TOTAL ? finish() : drawQuestion();
     } else {
       forget();

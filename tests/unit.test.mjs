@@ -1209,7 +1209,7 @@ describe('the Christmas quiz', async () => {
     }), env);
     return { status: res.status, ...(await res.json()) };
   };
-  const picks = Array.from({ length: 20 }, (_, i) => i % 4);
+  const picks = Array.from({ length: 20 }, (_, i) => i % 5 - 1);
   const entry = { id: 'attempt-1', name: ' Granny  Mae ', picks };
 
   test('has twenty questions, each with four different options and one answer', () => {

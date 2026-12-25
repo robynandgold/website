@@ -151,7 +151,7 @@
         const pick = e.picks[i];
         const right = pick === item.a;
         const li = el('li', item.q);
-        li.append(el('span', `${LETTERS[pick]}. ${item.o[pick]} (${right ? 'right' : 'wrong'})`, right ? 'ok' : 'no'));
+        li.append(el('span', pick === -1 ? 'Ran out of time' : `${LETTERS[pick]}. ${item.o[pick]} (${right ? 'right' : 'wrong'})`, right ? 'ok' : 'no'));
         if (!right) li.append(el('span', `Answer: ${LETTERS[item.a]}. ${item.o[item.a]}`, 'muted'));
         list.append(li);
       });

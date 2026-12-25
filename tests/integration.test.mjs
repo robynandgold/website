@@ -185,6 +185,23 @@ describe('the Christmas quiz', () => {
     await page.close();
   });
 
+  test('a question times out after 35 seconds, and a reload buys no time', { skip: skip() }, async () => {
+    const page = await visit('/christmas-quiz.html');
+    await page.clock.install();
+    await page.reload();
+    await page.fill('#name', 'Dad');
+    await page.click('#begin');
+    await page.clock.runFor(30000);
+    assert.ok(await page.isHidden('#feedback'), 'cut off early');
+    await page.reload();
+    await page.clock.runFor(6000);
+    assert.match(await page.textContent('#fact'), /^Time’s up/);
+    assert.equal(await page.$$eval('.option:disabled', els => els.length), 4);
+    await page.click('#next');
+    assert.match(await page.textContent('#seconds'), /^3[45] sec$/, 'the next question starts afresh');
+    await page.close();
+  });
+
   test('the results page marks saved answers, and shows a name as text', { skip: skip() }, async () => {
     const page = await visit('/christmas-quiz-results.html', { viewport: { width: 360, height: 700 } });
     const key = await page.evaluate(() => window.QUIZ_QUESTIONS.map(q => q.a));
@@ -193,7 +210,7 @@ describe('the Christmas quiz', () => {
       return route.fulfill({
         status: ok ? 200 : 401, contentType: 'application/json',
         body: JSON.stringify(ok ? { entries: [
-          { id: 'one', name: '<img src=x>', picks: key.map(a => (a + 1) % 4), at: 1 },
+          { id: 'one', name: '<img src=x>', picks: key.map((a, i) => (i ? (a + 1) % 4 : -1)), at: 1 },
           { id: 'two', name: 'Granny', picks: key, at: 2 },
         ] } : { error: 'Incorrect password' }),
       });

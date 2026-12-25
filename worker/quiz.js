@@ -5,6 +5,7 @@
 //   { password }            → { entries: [{ id, name, picks, at }, …] }
 //   { password, remove }    → delete one entry by id
 //
+// A pick is an option's position, or -1 when the time ran out.
 // Only the picks are stored, never a score: the results page marks them
 // against src/js/christmas-quiz-questions.js, so fixing a wrong answer there
 // re-marks everyone who has already played.
@@ -38,10 +39,10 @@ export function validateEntry(body) {
   const name = String(b.name == null ? '' : b.name).replace(/\s+/g, ' ').trim();
   if (!name || name.length > NAME_MAX) return { error: 'Please enter a name.' };
   const picks = b.picks;
-  if (!Array.isArray(picks) || picks.length !== QUESTIONS || !picks.every(p => [0, 1, 2, 3].includes(p))) {
+  if (!Array.isArray(picks) || picks.length !== QUESTIONS || !picks.every(p => [-1, 0, 1, 2, 3].includes(p))) {
     return { error: 'Invalid answers' };
   }
-  return { value: { id, name, picks: picks.join('') } };
+  return { value: { id, name, picks: JSON.stringify(picks) } };
 }
 
 function passwordOk(given, expected) {
@@ -63,7 +64,7 @@ async function review(body, env) {
     const rs = await env.DB.prepare('SELECT id, name, picks, at FROM quiz_entries ORDER BY at').all();
     return json({
       entries: (rs.results || []).map(r => ({
-        id: r.id, name: r.name, picks: [...r.picks].map(Number), at: Number(r.at),
+        id: r.id, name: r.name, picks: JSON.parse(r.picks), at: Number(r.at),
       })),
     });
   } catch (err) {

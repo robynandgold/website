@@ -1,0 +1,42 @@
+name: Deploy the Stephen's Day quiz
+
+# Publishes quiz/ as its own Worker (stephens-day-quiz) on a workers.dev
+# address. Only runs from the quiz's branch, and never touches the shop's Worker.
+on:
+  push:
+    branches: [claude/project-thread-msfacs]
+    paths: ['quiz/**', '.github/workflows/deploy-quiz.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quiz-deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Deploy
+        working-directory: quiz
+        run: npx --yes wrangler@4 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      - name: Check it is up
+        run: |
+          url=https://stephens-day-quiz.drflynn88.workers.dev
+          for i in $(seq 20); do
+            if curl -fsS "$url/api/health" | grep '"ok":true'; then
+              curl -fsS "$url/" | grep -o '<title>.*</title>'
+              curl -fsS "$url/questions.js" | grep -c "{ q:"
+              curl -fsSL "$url/results" | grep -o '<title>.*</title>'
+              exit 0
+            fi
+            sleep 6
+          done
+          exit 1

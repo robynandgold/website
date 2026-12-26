@@ -1,0 +1,18 @@
+# A separate Cloudflare Worker from the shop, on a free workers.dev address.
+# Deploy from this folder; the shop's own deploys never look in here.
+name = "stephens-day-quiz"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+workers_dev = true
+
+[assets]
+directory = "./public"
+run_worker_first = ["/api/*"]
+
+[[durable_objects.bindings]]
+name = "ENTRIES"
+class_name = "QuizEntries"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["QuizEntries"]

@@ -41,8 +41,18 @@ const INJECT_PAGES = {
   shop: path.join(SRC, 'pages', 'shop.html'),
   archive: path.join(SRC, 'pages', 'archive.html'),
   index: path.join(SRC, 'index.html'),
-  keepsake: path.join(SRC, 'pages', 'keepsake-collection.html')
+  keepsake: path.join(SRC, 'pages', 'keepsake-collection.html'),
+  sale: path.join(SRC, 'pages', 'sale.html')
 };
+
+// Every hand-written page with the primary nav, whose Sale link the build
+// shows or hides. add-product.html carries a shorter nav without one.
+const NAV_PAGES = [
+  path.join(SRC, 'index.html'),
+  ...['shop', 'sale', 'keepsake-collection', 'archive', 'about', 'care', 'cart',
+    'contact', 'faq', 'returns', 'terms', 'success']
+    .map(name => path.join(SRC, 'pages', `${name}.html`)),
+];
 
 // --- helpers ----------------------------------------------------------------
 
@@ -196,6 +206,25 @@ function isListed(product) {
   if (product.available === false) return false;
   if (isScheduled(product)) return product.previewDrop !== false;
   return true;
+}
+
+// A piece on the Sale page: listed, with its own reduction (wasPrice above
+// price). Mirrors isDiscounted() in src/js/products.js less the site-wide
+// sale, which runs on a clock and so is added in the browser (the page's own
+// JS for the grid, banners.js for the menu link).
+function isDiscounted(product) {
+  const was = Number(product.wasPrice);
+  return isListed(product) && isFinite(was) && was > Number(product.price);
+}
+
+// Show or hide the menu's Sale link in a page. Shipped in the right state so
+// it doesn't flash in or out on load, and so crawlers only see it while
+// there's something behind it; banners.js corrects it in the browser for a
+// site-wide sale starting or ending between builds.
+function setSaleLink(html, show) {
+  const re = /(<a href="[^"]*sale\.html" class="nav-link nav-link--sale")(?:\s+hidden)?(>)/;
+  if (!re.test(html)) throw new Error('Expected the Sale link (nav-link--sale) in the primary nav');
+  return html.replace(re, `$1${show ? '' : ' hidden'}$2`);
 }
 
 // The homepage's three featured slots: pinned pieces (featured: true) first,
@@ -639,7 +668,7 @@ function relatedTo(product, products) {
   return [...sameCategory, ...rest].slice(0, 3);
 }
 
-function renderPage(product, { titleSuffix = '', related = [] } = {}) {
+function renderPage(product, { titleSuffix = '', related = [], saleLink = false } = {}) {
   const url = `${SITE}/pages/product/${product.slug}.html`;
   const title = `${fullName(product)}${titleSuffix} | Robyn & Gold`;
   const description = metaDescription(product);
@@ -709,6 +738,7 @@ function renderPage(product, { titleSuffix = '', related = [] } = {}) {
       </button>
       <nav class="nav nav-left" id="primary-nav" aria-label="Primary">
         <a href="../shop.html" class="nav-link">Shop</a>
+        <a href="../sale.html" class="nav-link nav-link--sale"${saleLink ? '' : ' hidden'}>Sale</a>
         <a href="../keepsake-collection.html" class="nav-link">Keepsake collection</a>
         <a href="../archive.html" class="nav-link">Archive</a>
         <a href="../about.html" class="nav-link">About</a>
@@ -797,6 +827,10 @@ function renderSitemap(products) {
     { loc: `${SITE}/`, changefreq: 'weekly', priority: '1.0' },
     { loc: `${SITE}/pages/shop.html`, changefreq: 'weekly', priority: '0.9' },
     { loc: `${SITE}/pages/keepsake-collection.html`, changefreq: 'weekly', priority: '0.7' },
+    // Only while something is reduced: an empty sale page isn't worth a crawl.
+    ...(products.some(isDiscounted)
+      ? [{ loc: `${SITE}/pages/sale.html`, changefreq: 'daily', priority: '0.7' }]
+      : []),
     { loc: `${SITE}/pages/archive.html`, changefreq: 'weekly', priority: '0.5' },
     { loc: `${SITE}/pages/about.html`, changefreq: 'monthly', priority: '0.7' },
     { loc: `${SITE}/pages/faq.html`, changefreq: 'monthly', priority: '0.7' },
@@ -860,6 +894,18 @@ function setHidden(html, id, hidden) {
   if (!m) throw new Error(`Expected <div id="${id}"> on the keepsake page`);
   const attrs = m[2].replace(/\s+hidden\b/g, '');
   return html.replace(re, `${m[1]}${attrs}${hidden ? ' hidden' : ''}${m[3]}`);
+}
+
+// The Sale page's empty note shows only when nothing is reduced, and the count
+// only when something is.
+function writeSaleState(file, any) {
+  let html = fs.readFileSync(file, 'utf8');
+  for (const [id, hidden] of [['sale-empty', any], ['sale-count', !any]]) {
+    const re = new RegExp(`(<p [^>]*id="${id}")(\\s+hidden)?(>)`);
+    if (!re.test(html)) throw new Error(`Expected <p id="${id}"> on the sale page`);
+    html = html.replace(re, `$1${hidden ? ' hidden' : ''}$3`);
+  }
+  if (html !== fs.readFileSync(file, 'utf8')) fs.writeFileSync(file, html);
 }
 
 function writeKeepsakeState(file, hasLive) {
@@ -978,8 +1024,20 @@ function injectPages(products) {
   writeKeepsakeState(INJECT_PAGES.keepsake, keepsakes.length > 0);
   writeKeepsakeHead(INJECT_PAGES.keepsake, keepsakes);
 
+  // The Sale page and the menu link to it, from the per-piece reductions.
+  const reduced = live.filter(isDiscounted).sort((a, b) => added(b) - added(a));
+  writeRegion(INJECT_PAGES.sale, 'sale-count',
+    reduced.length ? `Showing ${reduced.length} ${reduced.length === 1 ? 'piece' : 'pieces'}` : '');
+  writeRegion(INJECT_PAGES.sale, 'sale-grid', gridMarkup(reduced, 'product/') + (reduced.length ? '\n        ' : ''));
+  writeSaleState(INJECT_PAGES.sale, reduced.length > 0);
+  for (const file of NAV_PAGES) {
+    const html = fs.readFileSync(file, 'utf8');
+    const next = setSaleLink(html, reduced.length > 0);
+    if (next !== html) fs.writeFileSync(file, next);
+  }
 
-  return { live: live.length, sold: sold.length, featured: featured.length, keepsakes: keepsakes.length };
+
+  return { live: live.length, sold: sold.length, featured: featured.length, keepsakes: keepsakes.length, reduced: reduced.length };
 }
 
 // --- run --------------------------------------------------------------------
@@ -1001,7 +1059,8 @@ function main() {
     if (!product.slug) continue;
     const page = renderPage(product, {
       titleSuffix: titleSuffixes.get(product.slug) || '',
-      related: relatedTo(product, products)
+      related: relatedTo(product, products),
+      saleLink: products.some(isDiscounted)
     });
     fs.writeFileSync(path.join(PRODUCT_DIR, `${product.slug}.html`), page);
     written++;
@@ -1015,7 +1074,8 @@ function main() {
   console.log(`Wrote sitemap with ${products.filter(isSitemapEligible).length} live product URL(s)`);
   console.log(
     `Pre-rendered grids: shop ${injected.live}, archive ${injected.sold}, ` +
-    `homepage featured ${injected.featured}, keepsakes ${injected.keepsakes}`
+    `homepage featured ${injected.featured}, keepsakes ${injected.keepsakes}, ` +
+    `sale ${injected.reduced}`
   );
 }
 
@@ -1027,5 +1087,5 @@ module.exports = {
   isPubliclyLive, isScheduled, isListed, isSitemapEligible,
   dropLabel, metaDescription, deriveMaterial, descriptorFor, ukSize, relatedTo,
   skuFor, SKU_MAX, SHIPPING_ZONES_SEO, setHidden, isReserved,
-  homepagePicks, rotationWeek, priceMarkup,
+  homepagePicks, rotationWeek, priceMarkup, isDiscounted, setSaleLink,
 };

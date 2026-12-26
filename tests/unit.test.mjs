@@ -621,11 +621,55 @@ describe('the band above the header', () => {
       'index.html', 'pages/about.html', 'pages/archive.html', 'pages/care.html',
       'pages/cart.html', 'pages/contact.html', 'pages/faq.html',
       'pages/keepsake-collection.html', 'pages/returns.html', 'pages/shop.html',
-      'pages/success.html', 'pages/terms.html',
+      'pages/success.html', 'pages/terms.html', 'pages/sale.html',
     ];
     for (const page of pages) {
       assert.match(read(...page.split('/')), /js\/banners\.js/, `${page} does not load banners.js`);
     }
+  });
+
+  test("the Sale link's rule agrees with the Sale page's, with and without a sale", () => {
+    const now = Date.UTC(2026, 11, 26, 12, 0, 0);
+    const sales = [
+      null,
+      { percent: 0 },
+      { percent: 10, startsAt: '', endsAt: '' },
+      { percent: 25, startsAt: '2026-12-27T00:00:00Z', endsAt: '' },
+    ];
+    const extra = [
+      { id: 'x1', price: 100, wasPrice: 120, available: true },
+      { id: 'x2', price: 100, wasPrice: 120, available: false },
+      { id: 'x3', price: 100, available: true },
+      { id: 'x4', price: 100, wasPrice: 120, dropAt: '2027-01-01T00:00:00Z', previewDrop: false },
+      { id: 'x5', price: 100, wasPrice: 120, dropAt: '2027-01-01T00:00:00Z' },
+      { id: 'x6', price: 100, wasPrice: 120, reserved: true },
+      { id: 'x7', price: 4, available: true },
+    ];
+    for (const sale of sales) {
+      for (const p of [...products, ...extra]) {
+        assert.equal(BANNERS.pieceDiscounted(p, sale, now), API.isDiscounted(p, sale, now),
+          `${p.id} with sale ${JSON.stringify(sale)}`);
+      }
+    }
+  });
+
+  test("the build's Sale page is the shop's, less the site-wide sale", () => {
+    for (const p of products) {
+      assert.equal(BUILD.isDiscounted(p), API.isDiscounted(p, null), p.id);
+    }
+  });
+
+  test('the Sale link ships shown exactly when something is reduced', () => {
+    const any = products.some(p => BUILD.isDiscounted(p));
+    const pages = ['index.html', 'pages/shop.html', 'pages/sale.html', 'pages/about.html', 'pages/cart.html'];
+    for (const page of pages) {
+      const link = read(...page.split('/')).match(/<a [^>]*nav-link--sale[^>]*>/);
+      assert.ok(link, `${page} has no Sale link`);
+      assert.equal(!/\shidden\b/.test(link[0]), any, `${page}: Sale link in the wrong state, run the build`);
+    }
+    const html = BUILD.setSaleLink('<a href="sale.html" class="nav-link nav-link--sale">Sale</a>', false);
+    assert.equal(html, '<a href="sale.html" class="nav-link nav-link--sale" hidden>Sale</a>');
+    assert.equal(BUILD.setSaleLink(html, true), '<a href="sale.html" class="nav-link nav-link--sale">Sale</a>');
   });
 
   test('the markup lives in one place only', () => {

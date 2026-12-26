@@ -112,7 +112,7 @@ async function visit(url, { viewport = { width: 1200, height: 900 }, routes } = 
 const skip = () => (chromium ? false : 'Playwright is not installed — skipping browser tests');
 
 const PAGES = [
-  '/', '/pages/shop.html', '/pages/keepsake-collection.html', '/pages/archive.html',
+  '/', '/pages/shop.html', '/pages/sale.html', '/pages/keepsake-collection.html', '/pages/archive.html',
   '/pages/cart.html', '/pages/about.html', '/pages/faq.html', '/pages/contact.html',
   '/pages/terms.html', '/pages/returns.html', '/pages/care.html', '/pages/success.html',
 ];
@@ -562,7 +562,8 @@ describe('the header', () => {
     test(`at ${width}px the links fit on one row and clear the cart`, { skip: skip() }, async () => {
       const page = await visit('/', { viewport: { width, height: 800 } });
       const m = await page.evaluate(() => ({
-        links: [...document.querySelectorAll('.nav-left .nav-link')].map(l => l.getBoundingClientRect()),
+        // Only the links on show: the Sale link is hidden while nothing is reduced.
+        links: [...document.querySelectorAll('.nav-left .nav-link')].filter(l => !l.hidden).map(l => l.getBoundingClientRect()),
         cart: document.querySelector('.nav-right').getBoundingClientRect(),
       }));
       const tops = new Set(m.links.map(l => Math.round(l.top)));

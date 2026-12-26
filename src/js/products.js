@@ -207,6 +207,16 @@ function reductionMarkup({ price, was }, currency = 'EUR') {
 }
 
 /**
+ * Whether a piece belongs on the Sale page: listed, and costing less right now
+ * than its full price, from its own reduction or a running site-wide sale.
+ * The menu's Sale link shows while any piece is. Mirrored in banners.js (the
+ * link on every page) and, less the clock-driven sale, in scripts/build.js.
+ */
+function isDiscounted(product, sale, now = Date.now()) {
+  return !!product && isListed(product) && priceNow(product, sale, now).was !== null;
+}
+
+/**
  * Whether a piece belongs to the Keepsake collection — our finest pieces,
  * ticked one by one on the add-product page. Keepsakes are gathered on
  * pages/keepsake-collection.html and still sit in the shop with everything
@@ -423,6 +433,7 @@ if (typeof window !== 'undefined') {
     dropLabel,
     dropBadge,
     isKeepsake,
+    isDiscounted,
     homepagePicks,
     rotationWeek,
     loadSale,

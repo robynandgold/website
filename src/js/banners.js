@@ -10,6 +10,10 @@
  *  - the notice band, a plain message from `notice.json` (e.g. a holiday
  *    shipping pause) with its own start and end, so it takes itself down.
  *
+ * It also keeps the menu's Sale link honest: the build ships it shown or
+ * hidden from the per-piece reductions in the catalogue, and this corrects it
+ * for a site-wide sale starting or ending between builds.
+ *
  * This file is loaded by every page (and by the generated product pages via
  * the build template), so the markup lives here once rather than in each
  * page's own inline loader — unlike the per-page product loaders, a banner has
@@ -60,6 +64,33 @@
     return true;
   }
 
+  /**
+   * Whether a piece is listed and costs less right now than its full price.
+   * The same rule as isDiscounted() in products.js (listed, and priceNow()
+   * gives a `was`); `npm run test:unit` checks the two agree. Kept here so a
+   * content page needs nothing but this file to show or hide the link.
+   */
+  function pieceDiscounted(p, sale, now) {
+    if (!p || p.available === false) return false;
+    const at = now === undefined ? Date.now() : now;
+    if (p.dropAt) {
+      const t = Date.parse(p.dropAt);
+      if (!isNaN(t) && t > at && p.previewDrop === false) return false;
+    }
+    const price = Number(p.price) || 0;
+    const was = Number(p.wasPrice);
+    const full = isFinite(was) && was > price ? was : price;
+    let current = price;
+    if (saleRunning(sale, at)) current = Math.min(price, Math.round(full * (1 - Number(sale.percent) / 100)));
+    return current < full;
+  }
+
+  function showSaleLink(products, sale) {
+    const link = document.querySelector('.nav-link--sale');
+    if (!link || !Array.isArray(products)) return;
+    link.hidden = !products.some(p => pieceDiscounted(p, sale));
+  }
+
   function band(className) {
     if (document.querySelector('.' + className)) return null;
     const banner = document.createElement('div');
@@ -76,7 +107,9 @@
     Promise.all([
       readJson('/data/sale.json', { cache: 'no-store' }),
       readJson('/data/notice.json', { cache: 'no-store' }),
-    ]).then(function ([sale, notice]) {
+      document.querySelector('.nav-link--sale') ? readJson('/data/products.json') : null,
+    ]).then(function ([sale, notice, products]) {
+      showSaleLink(products, sale);
       // Inserted bottom-up at the top of <body>, so the sale band sits above
       // the notice whenever both are running.
       if (noticeRunning(notice)) {
@@ -152,5 +185,5 @@
 
   // Exposed only so the test suite can check this file's sale rule against the
   // other two copies of it, and the notice window.
-  window.BannersInternal = { saleRunning, noticeRunning };
+  window.BannersInternal = { saleRunning, noticeRunning, pieceDiscounted };
 })();

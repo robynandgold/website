@@ -732,8 +732,12 @@ describe('a running sale', () => {
 
   test('is absent when no sale is configured', { skip: skip() }, async () => {
     const page = await visit('/pages/shop.html', { routes: { '/data/sale.json': { percent: 0 } } });
-    assert.equal(await page.$('.sale-banner'), null);
-    assert.equal(await page.$('.price-was'), null);
+    // Counted rather than compared with null: printing a browser handle in a
+    // failure message uses up all the memory and hides which test failed.
+    assert.equal(await page.locator('.sale-banner').count(), 0);
+    // Only pieces with a reduction of their own show an old price.
+    assert.equal(await page.locator('.price-was').count(),
+      listed.filter(p => Number(p.wasPrice) > Number(p.price)).length);
     await page.close();
   });
 });
@@ -942,6 +946,128 @@ describe('the admin page', () => {
     assert.equal(saves.length, 0, 'a refused banner was saved anyway');
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     assert.ok(overflow <= 0, `the Discounts tab scrolls sideways by ${overflow}px on a phone`);
+    await page.close();
+  });
+
+  // The catalogue on GitHub, as a file that can be changed by somebody else:
+  // `beforeSave` runs ahead of each save, and a save made against an old sha is
+  // refused with a 409, as GitHub does.
+  async function openReductions(start, { accept = true, beforeSave, failWith } = {}) {
+    const page = await visit('/pages/add-product.html');
+    const file = { version: 1, products: structuredClone(start) };
+    const saves = [], dialogs = [];
+    await page.route('https://api.github.com/repos/robynandgold/website/contents/src/data/products.json*', route => {
+      const reply = (status, body) =>
+        route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+      if (route.request().method() !== 'PUT') {
+        return reply(200, {
+          sha: `v${file.version}`,
+          content: Buffer.from(JSON.stringify(file.products)).toString('base64'),
+        });
+      }
+      if (failWith) return reply(failWith, { message: 'GitHub is having a moment' });
+      beforeSave?.(file, saves.length);
+      const body = route.request().postDataJSON();
+      const text = Buffer.from(body.content, 'base64').toString('utf8');
+      saves.push({ ...body, text, accepted: body.sha === `v${file.version}` });
+      if (body.sha !== `v${file.version}`) return reply(409, { message: 'does not match' });
+      file.version++;
+      file.products = JSON.parse(text);
+      return reply(200, {});
+    });
+    page.on('dialog', d => { dialogs.push(d.message()); return accept ? d.accept() : d.dismiss(); });
+    await page.evaluate(() => {
+      document.getElementById('auth-gate').style.display = 'none';
+      githubToken = 'test-token';
+      switchMode('discounts');
+    });
+    await page.waitForFunction(() =>
+      document.querySelector('#reductions-current p').textContent || document.getElementById('reductions-status').textContent);
+    const clear = async () => {
+      await page.click('#reductions-clear-btn');
+      await page.waitForSelector('#reductions-clear-btn:enabled', { state: 'attached' });
+    };
+    return { page, file, saves, dialogs, clear };
+  }
+
+  // The real catalogue with every reduction taken off, then a known set put on.
+  function catalogueWithReductions() {
+    const copy = structuredClone(products);
+    for (const p of copy) delete p.wasPrice;
+    const live = copy.filter(p => p.available !== false);
+    const gone = copy.find(p => p.available === false);
+    Object.assign(live[0], { price: 800, wasPrice: 1000, name: 'Fáinne óir ✨' });
+    Object.assign(live[1], { price: 90, wasPrice: 120, reserved: true });
+    Object.assign(gone, { price: 500, wasPrice: 700 });
+    return { copy, reduced: [live[0], live[1]], full: live[2], gone };
+  }
+
+  test('"Remove all reductions" restores every reduced piece and nothing else', { skip: skip() }, async () => {
+    const { copy, reduced } = catalogueWithReductions();
+    const { page, saves, dialogs, clear } = await openReductions(copy);
+    assert.match(await page.textContent('#reductions-current'), /2 pieces are reduced/);
+    await clear();
+
+    assert.equal(dialogs.length, 1);
+    assert.match(dialogs[0], /2 pieces will go back to their old price/);
+    assert.equal(saves.length, 1, 'it should be one commit, however many pieces');
+    assert.equal(saves[0].branch, 'main');
+    const expected = copy.map(p => {
+      if (!reduced.includes(p)) return p;   // the sold piece keeps what it sold for
+      const { wasPrice, ...rest } = p;
+      return { ...rest, price: wasPrice };
+    });
+    // Compared as text: field order and layout matter to the diff in git.
+    assert.equal(saves[0].text, JSON.stringify(expected, null, 2));
+
+    assert.match(await page.textContent('#reductions-status'), /2 pieces back to the old price/);
+    assert.match(await page.textContent('#reductions-current'), /No pieces are reduced/);
+    assert.equal(await page.isVisible('#reductions-clear-btn'), false);
+    assert.deepEqual(page.problems, []);
+    await page.close();
+  });
+
+  test('saying no to the confirmation changes nothing', { skip: skip() }, async () => {
+    const { page, saves, dialogs, clear } = await openReductions(catalogueWithReductions().copy, { accept: false });
+    await clear();
+    assert.equal(dialogs.length, 1);
+    assert.equal(saves.length, 0, 'saved after the confirmation was refused');
+    assert.ok(await page.isVisible('#reductions-clear-btn'));
+    await page.close();
+  });
+
+  test('a sale landing mid-way is kept, not overwritten', { skip: skip() }, async () => {
+    const { copy, reduced: [first, second], full } = catalogueWithReductions();
+    const { page, file, saves, clear } = await openReductions(copy, {
+      beforeSave: (f, n) => {
+        if (n) return;
+        f.version++;
+        for (const id of [first.id, full.id]) f.products.find(p => p.id === id).available = false;
+      },
+    });
+    await clear();
+    assert.deepEqual(saves.map(s => s.accepted), [false, true]);
+    const now = id => file.products.find(p => p.id === id);
+    assert.equal(now(full.id).available, false, 'a piece that sold in the meantime came back');
+    assert.deepEqual([now(first.id).available, now(first.id).price], [false, 800], 'the price it just sold at was changed');
+    assert.deepEqual([now(second.id).price, now(second.id).wasPrice], [120, undefined]);
+    assert.match(await page.textContent('#reductions-status'), /1 piece back/);
+    await page.close();
+  });
+
+  test('with nothing reduced there is no button, and a failed save says so', { skip: skip() }, async () => {
+    const none = structuredClone(products);
+    for (const p of none) delete p.wasPrice;
+    const quiet = await openReductions(none);
+    assert.match(await quiet.page.textContent('#reductions-current'), /No pieces are reduced/);
+    assert.equal(await quiet.page.isVisible('#reductions-clear-btn'), false);
+    await quiet.page.close();
+
+    const { page, clear } = await openReductions(catalogueWithReductions().copy, { failWith: 500 });
+    await clear();
+    assert.match(await page.textContent('#reductions-status'), /having a moment/);
+    assert.ok(await page.isVisible('#reductions-clear-btn'), 'no way to try again');
+    assert.match(await page.textContent('#reductions-current'), /2 pieces are reduced/);
     await page.close();
   });
 

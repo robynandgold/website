@@ -716,6 +716,15 @@
             whichever price is lower; the two never add together.
           </p>
 
+          <p class="section-label" style="margin-top:2.4rem;">Reductions on single pieces</p>
+          <div id="reductions-current" class="setup-banner" style="display:none;"><p></p></div>
+          <button class="btn btn-ghost" id="reductions-clear-btn" style="width:auto;padding:0.7rem 1.4rem;display:none;">Remove all reductions</button>
+          <p class="featured-note ok" id="reductions-status" role="status" style="margin-top:0.8rem;"></p>
+          <p class="sales-note">
+            Puts every reduced piece back to its old price in one go. To change just one, open it on the
+            Edit tab. Sold pieces keep the price they sold at, and a site-wide sale isn't affected.
+          </p>
+
           <div id="banner-section">
             <p class="section-label" style="margin-top:2.4rem;">Banner message</p>
             <div id="notice-current" class="setup-banner" style="display:none;"><p></p></div>
@@ -1239,9 +1248,10 @@
 
       if (mode === 'discounts') {
         document.getElementById('page-heading').textContent = 'Discounts';
-        document.getElementById('page-intro').textContent = 'A sale across the whole shop, the banner message at the top of every page, and promo codes shoppers can enter at checkout.';
+        document.getElementById('page-intro').textContent = 'A sale across the whole shop, reductions on single pieces, the banner message at the top of every page, and promo codes shoppers can enter at checkout.';
         picker.style.display = 'none';
         loadSaleConfig();
+        loadReductions();
         loadNotice();
         loadPromos();
         return;
@@ -2020,6 +2030,111 @@
       btn.disabled = false;
       btn.textContent = 'End it now';
       await loadSaleConfig();
+    });
+
+    // ── Reductions on single pieces, all at once ──────────────────
+    // Reductions are set piece by piece in the editor (`price` is the new price,
+    // `wasPrice` the old one). This puts them all back in a single commit.
+    const CATALOGUE_PATH = 'src/data/products.json';
+
+    // A sold piece is left alone: its `price` is what it sold for, which is what
+    // the Archive and Insights report.
+    const hasReduction = p => p.available !== false && Number(p.wasPrice) > Number(p.price);
+
+    function withoutReduction(product) {
+      const { wasPrice, ...rest } = product;
+      return { ...rest, price: Number(wasPrice) };
+    }
+
+    const countPieces = n => `${n} ${n === 1 ? 'piece' : 'pieces'}`;
+
+    function setReductionsStatus(kind, msg) {
+      const el = document.getElementById('reductions-status');
+      el.className = kind === 'error' ? 'featured-note full' : 'featured-note ok';
+      el.textContent = msg || '';
+    }
+
+    function showReductionCount(n) {
+      const current = document.getElementById('reductions-current');
+      current.style.display = '';
+      current.querySelector('p').textContent = n
+        ? `${countPieces(n)} ${n === 1 ? 'is' : 'are'} reduced at the moment.`
+        : 'No pieces are reduced at the moment.';
+      document.getElementById('reductions-clear-btn').style.display = n ? '' : 'none';
+    }
+
+    // From GitHub rather than the live site, for the reason loadNotice() gives.
+    async function readCatalogue() {
+      const res = await fetch(
+        `https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${CATALOGUE_PATH}?ref=${GH_BRANCH}`,
+        { headers: githubToken ? ghHeaders(githubToken) : {}, cache: 'no-store' });
+      if (!res.ok) throw new Error('GitHub did not answer');
+      const file = await res.json();
+      return { sha: file.sha, products: JSON.parse(decodeURIComponent(escape(atob(file.content)))) };
+    }
+
+    async function loadReductions() {
+      setReductionsStatus('ok', '');
+      try {
+        showReductionCount((await readCatalogue()).products.filter(hasReduction).length);
+      } catch (e) {
+        document.getElementById('reductions-current').style.display = 'none';
+        document.getElementById('reductions-clear-btn').style.display = 'none';
+        setReductionsStatus('error', `Couldn\u2019t read the current reductions (${e.message}). Open this tab again to retry.`);
+      }
+    }
+
+    /** Commits every reduced piece back at its old price; returns how many there were. */
+    async function removeAllReductions() {
+      const headers = ghHeaders(await ensureToken());
+      const maxAttempts = 4;
+      for (let attempt = 1; ; attempt++) {
+        // Read again on every attempt, so a sale or an edit that landed in the
+        // meantime is kept rather than overwritten.
+        const { sha, products } = await readCatalogue();
+        const n = products.filter(hasReduction).length;
+        if (!n) return 0;
+        const restored = products.map(p => hasReduction(p) ? withoutReduction(p) : p);
+        const res = await fetch(`https://api.github.com/repos/${GH_OWNER}/${GH_REPO}/contents/${CATALOGUE_PATH}`, {
+          method: 'PUT',
+          headers,
+          body: JSON.stringify({
+            message: `Remove all reductions (${countPieces(n)})`,
+            content: btoa(unescape(encodeURIComponent(JSON.stringify(restored, null, 2)))),
+            sha,
+            branch: GH_BRANCH,
+          }),
+        });
+        if (res.ok) return n;
+        // 409: the file changed after it was read.
+        if (res.status === 409 && attempt < maxAttempts) {
+          await new Promise(r => setTimeout(r, 400 * attempt));
+          continue;
+        }
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.message || 'Failed to save to GitHub');
+      }
+    }
+
+    document.getElementById('reductions-clear-btn').addEventListener('click', async () => {
+      const btn = document.getElementById('reductions-clear-btn');
+      btn.disabled = true;
+      setReductionsStatus('ok', '');
+      try {
+        // Counted afresh, so the number being agreed to is the current one.
+        const n = (await readCatalogue()).products.filter(hasReduction).length;
+        showReductionCount(n);
+        if (n && confirm(`Remove all reductions? ${countPieces(n)} will go back to ${n === 1 ? 'its' : 'their'} old price.`)) {
+          btn.textContent = 'Removing…';
+          const done = await removeAllReductions();
+          showReductionCount(0);
+          setReductionsStatus('ok', `✓ ${countPieces(done)} back to the old price. The site catches up in two or three minutes, once it redeploys.`);
+        }
+      } catch (e) {
+        setReductionsStatus('error', `Couldn\u2019t remove the reductions: ${e.message}`);
+      }
+      btn.disabled = false;
+      btn.textContent = 'Remove all reductions';
     });
 
     // ── Banner (the notice band above the header) ─────────────────

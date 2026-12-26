@@ -184,6 +184,10 @@ original figure. Shoppers see the old price struck through, the percentage off
 and the new price, and checkout charges the new price. Clear both boxes to end
 it; there is no end date.
 
+To end them all together, use **Remove all reductions** on the **Discounts**
+tab. It says how many pieces will go back to their old price before doing
+anything. Sold pieces keep the price they sold at.
+
 By hand in `products.json`, `price` is the new price and `wasPrice` the old one.
 
 If a site-wide sale runs at the same time the two don't add together: the sale

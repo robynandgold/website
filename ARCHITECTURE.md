@@ -173,6 +173,7 @@ compare; `/api/view` is public and writes nothing but a daily tally.
   `wasPrice` is the old price shown struck through. It never stacks with a
   site-wide sale: `priceFor()` takes the sale off `wasPrice` and charges the
   lower of the two. A sold piece shows only the price it sold at.
+  The Discounts tab can end every reduction in one commit; it skips sold pieces.
 - **Cart** is `localStorage` (`cart.js`) — one of each piece only, since
   everything is one of a kind. Nothing is reserved until payment.
 - **Drops** (optional per piece): a product can carry a `dropAt` (ISO UTC

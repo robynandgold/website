@@ -30,13 +30,19 @@ jobs:
       - name: Check it is up
         run: |
           url=https://stephens-day-quiz.drflynn88.workers.dev
-          for i in $(seq 20); do
-            if curl -fsS "$url/api/health" | grep '"ok":true'; then
-              curl -fsS "$url/" | grep -o '<title>.*</title>'
-              curl -fsS "$url/questions.js" | grep -c "{ q:"
-              curl -fsSL "$url/results" | grep -o '<title>.*</title>'
-              exit 0
+          # A new address answers 404 from some places for the first minute, so
+          # wait for five clean rounds in a row.
+          good=0
+          for i in $(seq 40); do
+            if curl -fsS "$url/api/health" | grep -q '"ok":true' \
+              && curl -fsS "$url/" | grep -q 'family quiz</title>' \
+              && curl -fsS "$url/questions.js" | grep -q 'QUIZ_QUESTIONS' \
+              && curl -fsSL "$url/results" | grep -q 'quiz results</title>'; then
+              good=$((good + 1)); echo "round $i: up"
+              [ $good -ge 5 ] && exit 0
+            else
+              good=0; echo "round $i: not yet"
             fi
-            sleep 6
+            sleep 3
           done
           exit 1

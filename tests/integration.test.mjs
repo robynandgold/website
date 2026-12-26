@@ -200,7 +200,9 @@ describe('the shop', () => {
     await page.selectOption('#filter-sort', 'price-asc');
     await page.waitForTimeout(300);
     const prices = await page.$$eval('#product-list .product-card-price', els =>
-      els.map(e => Number(e.textContent.replace(/[^\d]/g, ''))));
+      // A reduced card reads "€1,050 10% off €945": sort on the price
+      // charged, which is the last figure, not every digit run together.
+      els.map(e => Number((e.querySelector('.price-now') || e).textContent.replace(/[^\d.]/g, ''))));
     const sorted = [...prices].sort((a, b) => a - b);
     assert.deepEqual(prices, sorted, 'low-to-high is not in order');
     await page.close();
@@ -715,11 +717,15 @@ describe('a running sale', () => {
   test('reduces displayed prices and announces itself', { skip: skip() }, async () => {
     const page = await visit('/pages/shop.html', { routes: { '/data/sale.json': sale } });
     assert.ok(await page.$('.sale-banner'), 'no sale banner');
-    const first = listed.find(p => !API.isScheduled(p));
+    // A piece with no reduction of its own: on a reduced one the sale comes
+    // off the original price instead (the two never stack), which the
+    // per-piece reduction tests below cover.
+    const first = listed.find(p => !API.isScheduled(p) && !(Number(p.wasPrice) > Number(p.price)));
     const shown = await page.$eval(`#product-list .product-card:has(a[href$="${first.slug}.html"]) .product-card-price`,
       e => e.textContent.replace(/\s+/g, ' ').trim());
     const expected = Math.round(first.price * 0.8);
-    assert.ok(shown.includes(String(expected)), `"${shown}" does not show the reduced ${expected}`);
+    // Prices are grouped ("€1,196"), so compare without the separators.
+    assert.ok(shown.replace(/,/g, '').includes(String(expected)), `"${shown}" does not show the reduced ${expected}`);
     assert.ok(await page.$('.price-was'), 'no struck-through original price');
     await page.close();
   });

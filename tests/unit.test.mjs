@@ -982,7 +982,8 @@ describe('drop a hint (/api/hint)', async () => {
 
   test('the email shows a running sale the way the till will charge it', () => {
     const sale = { percent: 20, startsAt: past(HOUR), endsAt: future(HOUR) };
-    const html = hint.hintEmailHtml({ fromName: 'A', toName: 'B', product: { ...live, price: 100 }, sale });
+    // No wasPrice: on a reduced piece the sale comes off the original price.
+    const html = hint.hintEmailHtml({ fromName: 'A', toName: 'B', product: { ...live, price: 100, wasPrice: undefined }, sale });
     assert.ok(html.includes('€80.00') && html.includes('line-through'));
   });
 

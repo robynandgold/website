@@ -506,6 +506,9 @@
       const pieces = products
         .filter(p => API.isDiscounted(p, sale))
         .sort((a, b) => added(b) - added(a));
+      // Nothing on special: the menu has no Sale tab, so anyone arriving from
+      // an old link or bookmark goes straight to the shop instead.
+      if (pieces.length === 0) { location.replace('shop.html'); return; }
       const grid = document.getElementById('sale-list');
       const countEl = document.getElementById('sale-count');
       document.getElementById('sale-empty').hidden = pieces.length > 0;

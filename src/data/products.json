@@ -90,7 +90,7 @@
     "featured": false,
     "keepsake": false,
     "category": "rings",
-    "available": true,
+    "available": false,
     "reserved": false,
     "dropAt": "",
     "previewDrop": true,
@@ -101,7 +101,8 @@
     "videos": [
       "/images/products/IMG_8545.mp4",
       "/images/products/IMG_8447.mp4"
-    ]
+    ],
+    "soldAt": "2026-12-26T20:52:20.696Z"
   },
   {
     "id": "9ct-yellow-gold-sapphire-and-diamond-trefoil-ring-wzkq2",

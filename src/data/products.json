@@ -84,11 +84,16 @@
     "slug": "18ct-yellow-gold-diamond-five-stone-ring-vxm99",
     "description": "Set with five graduated brilliant-cut diamonds totalling approximately 0.25ct. Diamonds are all eye clean, bright and well-matched. Stamped for 18ct and platinum. Diamonds are set into platinum. 1.6g.\n\nTotal diamond weight is a mounted estimate.",
     "size": "UK K / US 5.25",
-    "price": 650,
+    "price": 585,
+    "wasPrice": 650,
     "currency": "EUR",
     "featured": false,
+    "keepsake": false,
     "category": "rings",
     "available": true,
+    "reserved": false,
+    "dropAt": "",
+    "previewDrop": true,
     "createdAt": "2026-06-13T14:24:13+01:00",
     "images": [
       "/images/products/IMG_8578.jpeg"

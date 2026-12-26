@@ -24,6 +24,40 @@
     return;
   }
 
+  // "Back to shop" names the listing the shopper actually came from: the Sale
+  // page, the Keepsake collection or the Archive. Remembered while the
+  // shopper hops on through "you might also like", so it still leads back.
+  // Falls back to the shop, which is what the pre-rendered link says.
+  (function backLink() {
+    const link = document.getElementById('back-link');
+    if (!link) return;
+    const LISTS = {
+      shop: 'Back to shop',
+      sale: 'Back to sale',
+      'keepsake-collection': 'Back to keepsake collection',
+      archive: 'Back to archive',
+    };
+    let from = '';
+    try {
+      const ref = document.referrer ? new URL(document.referrer) : null;
+      const own = ref && ref.origin === location.origin;
+      const m = own && ref.pathname.match(/\/pages\/([a-z-]+?)(?:\.html)?$/);
+      if (m && LISTS[m[1]]) {
+        from = ref.pathname + ref.search;
+        sessionStorage.setItem('rg_back', from);
+      } else if (own && ref.pathname.includes('/pages/product/')) {
+        from = sessionStorage.getItem('rg_back') || '';
+      } else {
+        // Arrived from anywhere else (homepage, search, Instagram): the shop.
+        sessionStorage.removeItem('rg_back');
+      }
+    } catch (e) { /* no storage or odd referrer: keep the shop */ }
+    const m = from.match(/\/pages\/([a-z-]+?)(?:\.html)?(?:\?|$)/);
+    if (!m || !LISTS[m[1]]) return;
+    link.href = from;
+    link.textContent = `← ${LISTS[m[1]]}`;
+  })();
+
   // A `?vip=<token>` link grants early access: it lets this one scheduled piece
   // be bought before its public drop. The token is carried into the cart and
   // re-verified server-side at checkout, so a bogus value just fails there.

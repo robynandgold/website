@@ -767,7 +767,7 @@ function renderPage(product, { titleSuffix = '', related = [], saleLink = false 
       <div class="container">
         <div id="product-detail" class="product-detail-layout">
           <div style="grid-column: 1 / -1; margin-bottom: 0.5rem;">
-            <a href="../shop.html" class="btn btn-ghost" style="padding: 0.5rem 1.1rem; font-size: 0.8rem;">← Back to shop</a>
+            <a href="../shop.html" id="back-link" class="btn btn-ghost" style="padding: 0.5rem 1.1rem; font-size: 0.8rem;">← Back to shop</a>
           </div>
 ${carouselMarkup(product)}
 ${infoMarkup(product)}

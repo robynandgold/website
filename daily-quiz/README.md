@@ -5,7 +5,8 @@ time, and private results for whoever sets up a group. It is a Worker of its own
 (`after-dinner-quiz`) with its own storage, and shares nothing with the shop.
 
 - **Players** open `/g/<code>`, type a name and get one go a day. `/` is the same
-  quiz without a group; nobody else sees that score.
+  quiz without a group; nobody else sees that score. That one go counts in every
+  group they open on the same phone (the page remembers where it played today).
 - **Organisers** make a group at `/admin` and get a private link,
   `/admin#<code>.<key>`. Only a hash of the key is stored, so a lost link can't be
   recovered.

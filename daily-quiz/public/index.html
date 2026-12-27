@@ -107,7 +107,7 @@
         <p class="small" id="yours" hidden>Your groups: </p>
       </div>
       <button class="plain-button" id="solo" type="button">Just play on my own</button>
-      <p class="muted">Everyone plays individually, on their own phone. You get one go a day, and the questions change at midnight.</p>
+      <p class="muted">Everyone plays individually, on their own phone. You get one go a day, which counts in every group you join, and the questions change at midnight.</p>
       <form id="begin-form" hidden>
         <label for="name">Your name</label>
         <input id="name" name="name" maxlength="40" autocomplete="given-name" required />
@@ -167,6 +167,17 @@
     const PLAYED = `adq-played-${group || 'solo'}`;
     const irishDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Dublin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now());
 
+    // Where else this phone has played today, as group codes ('' for solo).
+    // Everyone gets the same questions, so one go counts in every group.
+    function playedElsewhere() {
+      const today = irishDate();
+      try {
+        return Object.keys(localStorage)
+          .filter(k => k.startsWith('adq-played-') && k !== PLAYED && localStorage.getItem(k) === today)
+          .map(k => k.slice(11)).map(g => (g === 'solo' ? '' : g));
+      } catch { return []; }
+    }
+
     const el = (tag, text, cls) => {
       const node = document.createElement(tag);
       if (text !== undefined) node.textContent = text;
@@ -184,7 +195,7 @@
         });
         data = await res.json();
       } catch { throw new Error('Couldn’t reach the quiz. Check your connection and try again.'); }
-      if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+      if (!res.ok) throw Object.assign(new Error(data.error || 'Something went wrong. Please try again.'), { unfinished: data.unfinished });
       return data;
     }
 
@@ -338,9 +349,17 @@
       $('verdict').focus({ preventScroll: true });
     }
 
+    function showProblem(err) {
+      $('begin-error').textContent = err.message;
+      if (err.unfinished === undefined) return;
+      const a = el('a', 'Go back and finish it');
+      a.href = err.unfinished ? `/g/${err.unfinished}` : '/';
+      $('begin-error').append(' ', a, '.');
+    }
+
     // Starting again on the same day picks up where this phone left off.
     async function begin(name) {
-      const got = await post('start', { name });
+      const got = await post('start', { name, from: playedElsewhere() });
       keep(PLAYED, got.date);
       keep('adq-name', got.name);
       draw(got);
@@ -353,7 +372,7 @@
       if (!name) { $('name').value = ''; $('name').reportValidity(); return; }
       $('begin').disabled = true;
       $('begin-error').textContent = '';
-      try { await begin(name); } catch (err) { $('begin-error').textContent = err.message; }
+      try { await begin(name); } catch (err) { showProblem(err); }
       $('begin').disabled = false;
     });
     $('options').addEventListener('click', e => {
@@ -379,7 +398,17 @@
       $('begin-form').hidden = false;
       $('who-sees').hidden = false;
     };
-    $('solo').addEventListener('click', () => { showForm(); $('name').focus(); });
+    const before = playedElsewhere().length > 0;
+    $('solo').addEventListener('click', () => {
+      // They have a score for today already, so there is nothing to type.
+      if (before && $('name').value) { begin($('name').value).catch(showProblem); return; }
+      showForm();
+      $('name').focus();
+    });
+    if (before) {
+      $('solo').textContent = 'See my score for today';
+      $('begin').textContent = 'Add today’s score to this group';
+    }
     if (!group) {
       let mine = [];
       try { mine = JSON.parse(recall('adq-groups')) || []; } catch {}
@@ -393,7 +422,9 @@
     if (group) {
       $('organise').hidden = true;
       showForm();
-      $('who-sees').textContent = 'Your name and answers are saved, and whoever runs this group can see them.';
+      $('who-sees').textContent = before
+        ? 'You’ve already played today, so that score counts here too. Whoever runs this group can see your name and answers.'
+        : 'Your name and answers are saved, and whoever runs this group can see them.';
       fetch(`/api/group?g=${group}`).then(async res => {
         const data = await res.json();
         if (res.status === 404) { $('begin-form').hidden = true; $('who-sees').hidden = true; $('begin-error').textContent = data.error; }
@@ -404,7 +435,7 @@
         if (!$('end').hidden) finish();
       }).catch(() => {});
     }
-    if (recall(PLAYED) === irishDate()) begin(recall('adq-name') || '').catch(err => { $('begin-error').textContent = err.message; });
+    if (recall(PLAYED) === irishDate()) begin(recall('adq-name') || '').catch(showProblem);
   }
   </script>
 </body>

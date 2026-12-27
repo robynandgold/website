@@ -3,7 +3,9 @@
 //
 //   GET    /api/group?g=code                       a group's name (public)
 //   POST   /api/groups   { name }                  make a group: { code, key }
-//   POST   /api/start    { g?, player, name }      begin, or pick up, today's quiz
+//   POST   /api/start    { g?, player, name, from? } begin, or pick up, today's quiz
+//                        from: where else this phone has played today (group
+//                        codes, or '' for solo), so one go counts in every group
 //   POST   /api/answer   { g?, player, date, i, pick }
 //   POST   /api/next     { g?, player, date, i }   open question i
 //   GET    /api/results?g=code                     every member's quizzes (needs the key)
@@ -24,11 +26,12 @@ const GRACE_MS = 3_000;          // a tap in the last second still has to travel
 const PLAYERS_PER_DAY = 300;     // in one group
 const GROUPS_PER_DAY = 300;      // across the site
 const GROUPS_PER_VISITOR = 10;
+const MAX_FROM = 10;               // other groups looked in for today's score
 const SOLO_KEPT_MS = 3 * 86400e3;
 
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
-const fail = (error, status = 400) => ({ error, status });
+const fail = (error, status = 400, more) => ({ error, status, ...more });
 
 const RSA = { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' };
 const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
@@ -154,11 +157,22 @@ export class Group extends DurableObject {
     };
   }
 
-  async start(solo, player, name) {
+  // A player's quiz for the day, for carrying into another group.
+  played(date, player) { return this.row(date, player); }
+
+  // `elsewhere` is this player's quizzes in other groups. Everyone gets the same
+  // questions, so a second go would be played knowing the answers: a finished one
+  // is copied in, and an unfinished one has to be finished first.
+  async start(solo, player, name, elsewhere) {
     if (!solo && !this.about()) return fail('This group doesn’t exist. Check the link with whoever sent it.', 404);
     const date = irishDate();
     const known = this.row(date, player);
-    const set = known ? known.quiz_set : await this.bank.setFor(date);
+    const others = elsewhere.filter(e => e.date === date).sort((a, b) => a.at - b.at);
+    const earlier = others.find(e => e.picks.length === TOTAL);
+    if (!known && !earlier && others.length) {
+      return fail('You’ve already started today’s quiz. Finish it, then come back to this link and your score will count here too.', 409, { unfinished: others[0].from });
+    }
+    const set = known ? known.quiz_set : earlier ? earlier.quiz_set : await this.bank.setFor(date);
     const questions = await this.bank.questions(set);
     if (solo && !this.ready) { this.setUp(); await this.ctx.storage.setAlarm(Date.now() + SOLO_KEPT_MS); }
     // Nothing below waits, so two taps on Start can't begin two quizzes.
@@ -170,8 +184,8 @@ export class Group extends DurableObject {
       }
       if (today.length >= PLAYERS_PER_DAY) return fail('This group is full for today.', 429);
       const now = Date.now();
-      this.sql.exec('INSERT INTO quizzes (date, player, name, quiz_set, picks, marks, opened, at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)',
-        date, player, name, set, '[]', now, now);
+      this.sql.exec('INSERT INTO quizzes (date, player, name, quiz_set, picks, marks, opened, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        date, player, name, set, JSON.stringify(earlier?.picks || []), earlier?.marks || 0, earlier ? 0 : now, earlier?.at || now);
     }
     return this.state(this.row(date, player), questions);
   }
@@ -262,7 +276,15 @@ async function api(request, env, url) {
     if (!PLAYER.test(player) || (!solo && !CODE.test(body.g))) return json({ error: 'Invalid request' }, 400);
     const stub = group(solo ? `solo:${player}` : `group:${body.g}`);
     let out;
-    if (route === 'POST start') out = await stub.start(solo, player, cleanText(body.name, 40));
+    if (route === 'POST start') {
+      const from = [...new Set(Array.isArray(body.from) ? body.from : [])]
+        .filter(f => f !== (body.g || '') && (f === '' || CODE.test(f))).slice(0, MAX_FROM);
+      const elsewhere = (await Promise.all(from.map(async f => {
+        const quiz = await group(f ? `group:${f}` : `solo:${player}`).played(irishDate(), player);
+        return quiz && { ...quiz, from: f };
+      }))).filter(Boolean);
+      out = await stub.start(solo, player, cleanText(body.name, 40), elsewhere);
+    }
     else if (route === 'POST answer' || route === 'POST next') {
       const { date, i, pick } = body;
       const answering = route === 'POST answer';
@@ -270,7 +292,9 @@ async function api(request, env, url) {
         || (answering && ![-1, 0, 1, 2, 3].includes(pick))) return json({ error: 'Invalid request' }, 400);
       out = await stub.step(date, player, i, answering ? pick : undefined);
     } else return json({ error: 'Not found' }, 404);
-    return out.error ? json({ error: out.error }, out.status) : json(out);
+    if (!out.error) return json(out);
+    const { status, ...problem } = out;
+    return json(problem, status);
   }
 
   const code = url.searchParams.get('g') || '';

@@ -74,6 +74,10 @@
     .organise .button { justify-content: center; width: 100%; margin-top: 18px; }
     #solo { width: 100%; }
 
+    #group-scores { margin-top: 28px; }
+    #group-scores h3 { font: 400 1.35rem/1.2 "Young Serif", Georgia, serif; margin: 0; overflow-wrap: anywhere; }
+    #refresh { margin-top: 14px; }
+
     details { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; }
     summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
     details ol { padding-left: 1.7em; margin: 8px 0 0; }
@@ -135,6 +139,12 @@
       <p class="score" id="score"></p>
       <p id="remark"></p>
       <p class="muted" id="come-back"></p>
+      <div id="group-scores" hidden>
+        <h3 id="group-title"></h3>
+        <div class="list scores" id="scores"></div>
+        <p class="muted small" id="scores-note" role="status"></p>
+        <button class="plain-button" id="refresh" type="button">Refresh the scores</button>
+      </div>
       <div class="actions"><button class="main-button" id="share" type="button">Share my score</button><a class="button plain-button" id="end-organise" href="/admin" hidden>Set up a group quiz</a></div>
       <p class="muted" id="shared" role="status"></p>
       <details>
@@ -338,7 +348,7 @@
       $('score').textContent = `${state.name}: ${s} out of ${TOTAL}`;
       $('remark').textContent = remark;
       $('end-organise').hidden = Boolean(group);
-      $('come-back').textContent = `${group ? `Your score is saved for whoever runs ${groupName || 'your group'}. ` : ''}The next 20 questions arrive at midnight.`;
+      $('come-back').textContent = `${group ? `Your score is saved. ` : ''}The next 20 questions arrive at midnight.`;
       $('answers').replaceChildren(...state.past.map((item, i) => {
         const li = el('li', item.q);
         li.append(el('strong', item.o[item.a]));
@@ -347,6 +357,28 @@
       }));
       window.scrollTo(0, 0);
       $('verdict').focus({ preventScroll: true });
+      loadScores();
+    }
+
+    // The group's scores for the day. The server only gives them to somebody who has finished.
+    async function loadScores() {
+      if (!group || $('end').hidden) return;
+      $('group-scores').hidden = false;
+      $('group-title').textContent = `${groupName || 'Your group'}: scores for this quiz`;
+      try {
+        const { scores, total } = await post('scores', { date: state.date });
+        $('scores').replaceChildren(...scores.map(e => {
+          const place = scores.findIndex(o => o.marks === e.marks) + 1;     // equal scores share a place
+          const row = el('div', undefined, place === 1 ? 'line top' : 'line');
+          const marks = el('b', String(e.marks));
+          marks.append(el('small', ` / ${total}`));
+          row.append(el('i', String(place)), el('strong', e.you ? `${e.name} (you)` : e.name),
+            el('span', e.answered < total ? `${e.answered} answered` : ''), marks);
+          return row;
+        }));
+        $('scores-note').textContent = scores.length > 1 ? '' : 'You’re the first to play. Open this link again later to see how everyone else did.';
+      } catch (err) { $('scores-note').textContent = err.message; }
+      $('scores').hidden = !$('scores').childElementCount;
     }
 
     function showProblem(err) {
@@ -380,6 +412,8 @@
       if (button && !button.disabled) answer(Number(button.dataset.i));
     });
     $('next').addEventListener('click', next);
+    $('refresh').addEventListener('click', loadScores);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) loadScores(); });
     $('share').addEventListener('click', async () => {
       const text = `I got ${state.marks} out of ${TOTAL} in today’s After Dinner Quiz. Can you beat it? ${location.origin}${group ? `/g/${group}` : ''}`;
       try {
@@ -423,8 +457,8 @@
       $('organise').hidden = true;
       showForm();
       $('who-sees').textContent = before
-        ? 'You’ve already played today, so that score counts here too. Whoever runs this group can see your name and answers.'
-        : 'Your name and answers are saved, and whoever runs this group can see them.';
+        ? 'You’ve already played today, so that score counts here too. Others in this group who finish can see your name and score, and whoever runs it can see your answers too.'
+        : 'Others in this group who finish can see your name and score. Whoever runs it can see your answers too.';
       fetch(`/api/group?g=${group}`).then(async res => {
         const data = await res.json();
         if (res.status === 404) { $('begin-form').hidden = true; $('who-sees').hidden = true; $('begin-error').textContent = data.error; }
@@ -432,7 +466,7 @@
         groupName = data.name;
         $('title').textContent = groupName;
         document.title = `${groupName} · After Dinner Quiz`;
-        if (!$('end').hidden) finish();
+        if (!$('end').hidden) $('group-title').textContent = `${groupName}: scores for this quiz`;
       }).catch(() => {});
     }
     if (recall(PLAYED) === irishDate()) begin(recall('adq-name') || '').catch(showProblem);

@@ -8,6 +8,7 @@
 //                        codes, or '' for solo), so one go counts in every group
 //   POST   /api/answer   { g?, player, date, i, pick }
 //   POST   /api/next     { g?, player, date, i }   open question i
+//   POST   /api/scores   { g, player, date }       the day's names and scores, once this player has finished
 //   GET    /api/results?g=code                     every member's quizzes (needs the key)
 //   GET    /api/questions?g=code&date=…            a day's questions and answers (needs the key)
 //   DELETE /api/results?g=code&date=…&player=…     remove one quiz (needs the key)
@@ -248,6 +249,17 @@ export class Group extends DurableObject {
     return this.state(r, questions);
   }
 
+  // For members. Player ids stay out of it: an id is what lets a phone act as that player.
+  scores(date, player) {
+    if (!this.about()) return fail('This group no longer exists.', 404);
+    if (this.row(date, player)?.picks.length !== TOTAL) return fail('Finish the quiz to see everyone’s scores.', 403);
+    return {
+      name: this.about().name, total: TOTAL,
+      scores: this.sql.exec('SELECT player, name, picks, marks FROM quizzes WHERE date = ? ORDER BY marks DESC, at', date).toArray()
+        .map(q => ({ name: q.name, marks: q.marks, answered: JSON.parse(q.picks).length, you: q.player === player })),
+    };
+  }
+
   async allowed(key) {
     const about = this.about();
     return Boolean(about) && await sha256(key) === about.key_hash;
@@ -330,7 +342,10 @@ async function api(request, env, url) {
       }))).filter(Boolean);
       out = await stub.start(solo, player, cleanText(body.name, 40), elsewhere);
     }
-    else if (route === 'POST answer' || route === 'POST next') {
+    else if (route === 'POST scores') {
+      if (solo || !DATE.test(body.date)) return json({ error: 'Invalid request' }, 400);
+      out = await stub.scores(body.date, player);
+    } else if (route === 'POST answer' || route === 'POST next') {
       const { date, i, pick } = body;
       const answering = route === 'POST answer';
       if (!DATE.test(date) || !Number.isInteger(i) || i < 0 || i >= TOTAL

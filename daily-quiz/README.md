@@ -4,7 +4,8 @@ https://afterdinnerquiz.com: 20 new questions a day, changing at midnight Irish
 time, and private results for whoever sets up a group. It is a Worker of its own
 (`after-dinner-quiz`) with its own storage, and shares nothing with the shop.
 
-- **Players** open `/g/<code>`, type a name and get one go a day. `/` is the same
+- **Players** open `/g/<code>`, type a name and get one go a day.
+  Once they finish, they see the group's names and scores for the day. `/` is the same
   quiz without a group; nobody else sees that score. That one go counts in every
   group they open on the same phone (the page remembers where it played today).
 - **Organisers** make a group at `/admin` and get a private link,

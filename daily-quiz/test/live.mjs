@@ -23,6 +23,7 @@ try {
   assert.equal(started.repeat, false, 'today has questions of its own');
   const { data } = await call('POST', 'answer', { body: { g, player, date: started.date, i: 0, pick: 0 } });
   assert.equal(data.past.length, 1);
+  assert.equal((await call('POST', 'scores', { body: { g, player, date: started.date } })).status, 403, 'scores wait until the quiz is finished');
   const unfinished = await call('POST', 'start', { body: { player, name: 'Robot', from: [g] } });
   assert.equal(unfinished.data.unfinished, g, 'a quiz under way must be finished before it counts elsewhere');
   assert.equal((await call('GET', `results?g=${g}`)).status, 401, 'results need the key');

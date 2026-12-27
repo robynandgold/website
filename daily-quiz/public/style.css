@@ -1,0 +1,74 @@
+:root {
+  color-scheme: dark;
+  --bg: #10352e;
+  --panel: #1a463d;
+  --line: #3f7166;
+  --field: #5f9185;
+  --ink: #f5efe0;
+  --muted: #b3cbc2;
+  --gold: #eec26b;
+  --on-gold: #2a1a10;
+  --track: #2b5a50;
+  --right: #8fdcab;
+  --right-bg: #1f7a4c;
+  --wrong: #ffab99;
+  --wrong-bg: #a63a2b;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  min-height: 100svh;
+  background: var(--bg);
+  color: var(--ink);
+  font: 17px/1.5 "Figtree", system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1, h2 {
+  font-family: "Young Serif", Georgia, serif;
+  font-weight: 400;
+  line-height: 1.12;
+  margin: 0;
+}
+h2 { text-wrap: balance; }
+h1 { font-size: clamp(2.4rem, 9vw, 3.5rem); }
+h2 { font-size: clamp(1.45rem, 5.4vw, 2rem); }
+h1:focus, h2:focus { outline: none; }
+p { margin: 14px 0 0; }
+a { color: var(--gold); text-underline-offset: 3px; }
+.muted { color: var(--muted); }
+.small { font-size: 15px; }
+.error { color: var(--wrong); }
+
+button, .button {
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  min-height: 54px;
+  border-radius: 12px;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+button:focus-visible, a:focus-visible, summary:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 3px solid var(--gold);
+  outline-offset: 3px;
+}
+button:disabled { cursor: default; opacity: .6; }
+.main-button { padding: 12px 28px; background: var(--gold); color: var(--on-gold); border: 0; font-weight: 600; }
+.plain-button { padding: 12px 22px; background: none; border: 1px solid var(--field); }
+a.button { display: inline-flex; align-items: center; text-decoration: none; }
+
+form { display: grid; gap: 10px; margin-top: 24px; max-width: 420px; }
+label { font-weight: 600; }
+input, select {
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  min-height: 54px;
+  padding: 12px 16px;
+  background: var(--panel);
+  border: 1px solid var(--field);
+  border-radius: 12px;
+}
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }

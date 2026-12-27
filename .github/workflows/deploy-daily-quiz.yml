@@ -1,0 +1,51 @@
+name: Deploy After Dinner Quiz
+
+# Publishes daily-quiz/ as its own Worker (after-dinner-quiz). Only runs from the
+# quiz's branch, and never touches the shop's Worker.
+on:
+  push:
+    branches: [claude/project-thread-gbiksf]
+    paths: ['daily-quiz/**', '.github/workflows/deploy-daily-quiz.yml']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-quiz-deploy
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test daily-quiz/test/unit.test.mjs
+      - name: Deploy
+        working-directory: daily-quiz
+        run: npx --yes wrangler@4 deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # A public key, needed to encrypt questions: see daily-quiz/README.md.
+      - name: Show the question key
+        run: |
+          for i in $(seq 40); do
+            key=$(curl -fsS -m 10 https://after-dinner-quiz.drflynn88.workers.dev/api/bank-key) && break
+            sleep 5
+          done
+          [ -n "$key" ] && echo "::notice title=bank-key::$key"
+      - name: Check it is up
+        run: |
+          [ -f daily-quiz/public/bank/index.json ] || { echo "No questions yet"; exit 0; }
+          for host in after-dinner-quiz.drflynn88.workers.dev afterdinnerquiz.com www.afterdinnerquiz.com; do
+            for i in $(seq 48); do
+              if curl -fsS -m 10 "https://$host/" | grep -q '<title>After Dinner Quiz</title>' \
+                && curl -fsS -m 10 "https://$host/api/health" | tee health.json | grep -q '"ok":true'; then
+                echo "::notice title=$host::$(cat health.json)"; continue 2
+              fi
+              sleep 5
+            done
+            echo "$host: not up"; exit 1
+          done

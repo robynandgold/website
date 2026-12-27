@@ -1,0 +1,310 @@
+// After Dinner Quiz: the same 20 questions for everyone each day, changing at
+// midnight Irish time. Files in public/ are served as they are.
+//
+//   GET    /api/group?g=code                       a group's name (public)
+//   POST   /api/groups   { name }                  make a group: { code, key }
+//   POST   /api/start    { g?, player, name }      begin, or pick up, today's quiz
+//   POST   /api/answer   { g?, player, date, i, pick }
+//   POST   /api/next     { g?, player, date, i }   open question i
+//   GET    /api/results?g=code                     every member's quizzes (needs the key)
+//   GET    /api/questions?g=code&date=…            a day's questions and answers (needs the key)
+//   DELETE /api/results?g=code&date=…&player=…     remove one quiz (needs the key)
+//   DELETE /api/groups?g=code                      remove the group (needs the key)
+//   GET    /api/bank-key                           the public key questions are encrypted with
+//   GET    /api/health                             can today's questions be read?
+//
+// Questions are handed out one at a time and marked here, with the clock kept
+// here too, so the answers are never in the page for a player to find. This repo
+// is public, so the question files are encrypted: see tools/bank.mjs.
+import { DurableObject } from 'cloudflare:workers';
+import { TOTAL, irishDate, pickSet, cleanText, groupCode, sha256 } from './lib.js';
+
+const LIMIT_MS = 25_000;
+const GRACE_MS = 3_000;          // a tap in the last second still has to travel
+const PLAYERS_PER_DAY = 300;     // in one group
+const GROUPS_PER_DAY = 300;      // across the site
+const GROUPS_PER_VISITOR = 10;
+const SOLO_KEPT_MS = 3 * 86400e3;
+
+const json = (data, status = 200) =>
+  Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
+const fail = (error, status = 400) => ({ error, status });
+
+const RSA = { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' };
+const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+
+// One instance. Holds the private key that opens the question files, and counts
+// new groups so nobody can create them by the thousand.
+export class Bank extends DurableObject {
+  sets = new Map();
+
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.sql.exec('CREATE TABLE IF NOT EXISTS made (who TEXT NOT NULL, at INTEGER NOT NULL)');
+    ctx.blockConcurrencyWhile(async () => {
+      this.keys = await ctx.storage.get('keys');
+      if (this.keys) return;
+      const pair = await crypto.subtle.generateKey(RSA, true, ['encrypt', 'decrypt']);
+      this.keys = {
+        pub: await crypto.subtle.exportKey('jwk', pair.publicKey),
+        priv: await crypto.subtle.exportKey('jwk', pair.privateKey),
+        salt: crypto.randomUUID(),
+      };
+      await ctx.storage.put('keys', this.keys);
+    });
+  }
+
+  publicKey() { return this.keys.pub; }
+
+  async file(name) {
+    const res = await this.env.ASSETS.fetch(`https://assets.local/bank/${name}.json`);
+    if (!res.ok) throw new Error(`No question file ${name}`);
+    return res.json();
+  }
+
+  // Which day's set to play today. Normally today's own.
+  async setFor(date) { return pickSet(await this.file('index'), date); }
+
+  async questions(set) {
+    if (this.sets.has(set)) return this.sets.get(set);
+    const { key, iv, data } = await this.file(set);
+    const priv = await crypto.subtle.importKey('jwk', this.keys.priv, RSA, false, ['decrypt']);
+    const raw = await crypto.subtle.decrypt({ name: 'RSA-OAEP' }, priv, bytes(key));
+    const aes = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+    const text = new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: bytes(iv) }, aes, bytes(data)));
+    const questions = JSON.parse(text);
+    this.sets.set(set, questions);
+    return questions;
+  }
+
+  // The visitor is kept for a day, only as a salted hash.
+  async mayCreate(ip) {
+    const who = await sha256(this.keys.salt + ip);
+    const now = Date.now();
+    this.sql.exec('DELETE FROM made WHERE at < ?', now - 86400e3);
+    const { n } = this.sql.exec('SELECT COUNT(*) AS n FROM made').one();
+    const mine = this.sql.exec('SELECT COUNT(*) AS n FROM made WHERE who = ?', who).one().n;
+    if (n >= GROUPS_PER_DAY || mine >= GROUPS_PER_VISITOR) return false;
+    this.sql.exec('INSERT INTO made (who, at) VALUES (?, ?)', who, now);
+    return true;
+  }
+}
+
+// One instance per group, so a group's key can only ever reach its own members.
+// Somebody playing alone gets an instance too, which clears itself after 3 days.
+export class Group extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.sql = ctx.storage.sql;
+    this.bank = env.BANK.get(env.BANK.idFromName('bank'));
+    // Only a real group has tables; asking about a made-up code stores nothing.
+    this.ready = this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'quizzes'").toArray().length > 0;
+  }
+
+  setUp() {
+    this.sql.exec('CREATE TABLE IF NOT EXISTS about (name TEXT NOT NULL, key_hash TEXT NOT NULL, at INTEGER NOT NULL)');
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS quizzes (
+      date TEXT NOT NULL, player TEXT NOT NULL, name TEXT NOT NULL,
+      quiz_set TEXT NOT NULL,           -- the day the questions were written for
+      picks TEXT NOT NULL,              -- option positions so far, -1 for out of time
+      marks INTEGER NOT NULL,           -- how many are right
+      opened INTEGER NOT NULL,          -- when the latest question was shown
+      at INTEGER NOT NULL,
+      PRIMARY KEY (date, player))`);
+    this.ready = true;
+  }
+
+  about() {
+    return this.ready ? this.sql.exec('SELECT name, key_hash FROM about').toArray()[0] || null : null;
+  }
+  create(name, keyHash) {
+    if (this.about()) return false;
+    this.setUp();
+    this.sql.exec('INSERT INTO about (name, key_hash, at) VALUES (?, ?, ?)', name, keyHash, Date.now());
+    return true;
+  }
+
+  row(date, player) {
+    if (!this.ready) return null;
+    const r = this.sql.exec('SELECT * FROM quizzes WHERE date = ? AND player = ?', date, player).toArray()[0];
+    return r ? { ...r, picks: JSON.parse(r.picks) } : null;
+  }
+  // The question on screen: the latest answered one until the next is opened.
+  // `opened` is 0 while the player is reading an answer.
+  record(r, questions, pick) {
+    if (questions[r.picks.length].a === pick) r.marks += 1;
+    r.picks.push(pick);
+    r.opened = 0;
+    this.store(r);
+  }
+  store(r) {
+    this.sql.exec('UPDATE quizzes SET picks = ?, marks = ?, opened = ? WHERE date = ? AND player = ?',
+      JSON.stringify(r.picks), r.marks, r.opened, r.date, r.player);
+  }
+
+  state(r, questions) {
+    const now = Date.now();
+    if (r.opened && now > r.opened + LIMIT_MS + GRACE_MS) this.record(r, questions, -1);
+    const done = r.picks.length;
+    const past = questions.slice(0, done).map((q, i) => ({ q: q.q, o: q.o, a: q.a, f: q.f, pick: r.picks[i] }));
+    return {
+      date: r.date, name: r.name, marks: r.marks, total: TOTAL, repeat: r.quiz_set !== r.date, past,
+      open: r.opened ? { q: questions[done].q, o: questions[done].o, left: Math.max(0, r.opened + LIMIT_MS - now) } : null,
+    };
+  }
+
+  async start(solo, player, name) {
+    if (!solo && !this.about()) return fail('This group doesn’t exist. Check the link with whoever sent it.', 404);
+    const date = irishDate();
+    const known = this.row(date, player);
+    const set = known ? known.quiz_set : await this.bank.setFor(date);
+    const questions = await this.bank.questions(set);
+    if (solo && !this.ready) { this.setUp(); await this.ctx.storage.setAlarm(Date.now() + SOLO_KEPT_MS); }
+    // Nothing below waits, so two taps on Start can't begin two quizzes.
+    if (!this.row(date, player)) {
+      if (!name) return fail('Please enter your name.');
+      const today = this.sql.exec('SELECT name FROM quizzes WHERE date = ?', date).toArray();
+      if (today.some(t => t.name.toLowerCase() === name.toLowerCase())) {
+        return fail(`Somebody called ${name} has already played in this group today. If that wasn’t you, add your surname or an initial.`, 409);
+      }
+      if (today.length >= PLAYERS_PER_DAY) return fail('This group is full for today.', 429);
+      const now = Date.now();
+      this.sql.exec('INSERT INTO quizzes (date, player, name, quiz_set, picks, marks, opened, at) VALUES (?, ?, ?, ?, ?, 0, ?, ?)',
+        date, player, name, set, '[]', now, now);
+    }
+    return this.state(this.row(date, player), questions);
+  }
+
+  // Both are safe to repeat: a retry after a lost reply gets the same state back.
+  async step(date, player, i, pick) {
+    const found = this.row(date, player);
+    if (!found) return fail('This quiz is no longer saved. Refresh the page to start again.', 404);
+    const questions = await this.bank.questions(found.quiz_set);
+    const r = this.row(date, player);
+    if (!r) return fail('This quiz is no longer saved. Refresh the page to start again.', 404);
+    if (r.picks.length === i && i < TOTAL) {
+      if (pick === undefined && !r.opened) { r.opened = Date.now(); this.store(r); }
+      else if (pick !== undefined && r.opened) this.record(r, questions, Date.now() > r.opened + LIMIT_MS + GRACE_MS ? -1 : pick);
+    }
+    return this.state(r, questions);
+  }
+
+  async allowed(key) {
+    const about = this.about();
+    return Boolean(about) && await sha256(key) === about.key_hash;
+  }
+  async results(key) {
+    if (!await this.allowed(key)) return null;
+    const quizzes = this.sql.exec('SELECT date, player, name, picks, marks, at FROM quizzes ORDER BY date DESC, marks DESC, at').toArray()
+      .map(r => ({ ...r, picks: JSON.parse(r.picks) }));
+    return { name: this.about().name, today: irishDate(), total: TOTAL, quizzes };
+  }
+  // Only a day somebody has played, so the key can't be used to read ahead.
+  async questionsOn(key, date) {
+    if (!await this.allowed(key)) return null;
+    const r = this.sql.exec('SELECT quiz_set FROM quizzes WHERE date = ? LIMIT 1', date).toArray()[0];
+    return { questions: r ? await this.bank.questions(r.quiz_set) : [] };
+  }
+  async remove(key, date, player) {
+    if (!await this.allowed(key)) return null;
+    this.sql.exec('DELETE FROM quizzes WHERE date = ? AND player = ?', date, player);
+    return { ok: true };
+  }
+  async destroy(key) {
+    if (!await this.allowed(key)) return null;
+    await this.ctx.storage.deleteAll();
+    this.ready = false;
+    return { ok: true };
+  }
+  async alarm() {
+    await this.ctx.storage.deleteAll();
+    this.ready = false;
+  }
+}
+
+const PLAYER = /^[a-z0-9-]{16,64}$/;
+const CODE = /^[a-z0-9]{8}$/;
+const DATE = /^\d{4}-\d\d-\d\d$/;
+
+async function api(request, env, url) {
+  const bank = env.BANK.get(env.BANK.idFromName('bank'));
+  const group = name => env.GROUPS.get(env.GROUPS.idFromName(name));
+  const route = `${request.method} ${url.pathname.slice(5)}`;
+
+  if (route === 'GET health') {
+    const today = irishDate();
+    const set = await bank.setFor(today);
+    return json({ ok: (await bank.questions(set)).length === TOTAL, today, set });
+  }
+  if (route === 'GET bank-key') return json(await bank.publicKey());
+
+  if (request.method === 'POST') {
+    const origin = request.headers.get('Origin');
+    if (origin && origin !== url.origin) return json({ error: 'Not allowed' }, 403);
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') return json({ error: 'Invalid request' }, 400);
+
+    if (route === 'POST groups') {
+      const name = cleanText(body.name, 50);
+      if (!name) return json({ error: 'Please give the group a name.' }, 400);
+      if (!await bank.mayCreate(request.headers.get('CF-Connecting-IP') || '')) {
+        return json({ error: 'Too many new groups today. Please try again tomorrow.' }, 429);
+      }
+      const key = crypto.randomUUID().replaceAll('-', '');
+      const code = groupCode();
+      if (!await group(`group:${code}`).create(name, await sha256(key))) throw new Error('Group code already taken');
+      return json({ code, key, name });
+    }
+
+    const solo = !body.g;
+    const player = String(body.player || '');
+    if (!PLAYER.test(player) || (!solo && !CODE.test(body.g))) return json({ error: 'Invalid request' }, 400);
+    const stub = group(solo ? `solo:${player}` : `group:${body.g}`);
+    let out;
+    if (route === 'POST start') out = await stub.start(solo, player, cleanText(body.name, 40));
+    else if (route === 'POST answer' || route === 'POST next') {
+      const { date, i, pick } = body;
+      const answering = route === 'POST answer';
+      if (!DATE.test(date) || !Number.isInteger(i) || i < 0 || i >= TOTAL
+        || (answering && ![-1, 0, 1, 2, 3].includes(pick))) return json({ error: 'Invalid request' }, 400);
+      out = await stub.step(date, player, i, answering ? pick : undefined);
+    } else return json({ error: 'Not found' }, 404);
+    return out.error ? json({ error: out.error }, out.status) : json(out);
+  }
+
+  const code = url.searchParams.get('g') || '';
+  if (!CODE.test(code)) return json({ error: 'Not found' }, 404);
+  const stub = group(`group:${code}`);
+  if (route === 'GET group') {
+    const about = await stub.about();
+    return about ? json({ name: about.name }) : json({ error: 'This group doesn’t exist. Check the link with whoever sent it.' }, 404);
+  }
+
+  const key = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
+  const date = url.searchParams.get('date') || '';
+  let out;
+  if (route === 'GET results') out = await stub.results(key);
+  else if (route === 'GET questions') out = await stub.questionsOn(key, date);
+  else if (route === 'DELETE results') out = await stub.remove(key, date, url.searchParams.get('player') || '');
+  else if (route === 'DELETE groups') out = await stub.destroy(key);
+  else return json({ error: 'Not found' }, 404);
+  return out ? json(out) : json({ error: 'This page needs the full organiser link, including everything after the #.' }, 401);
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    // The Stephen's Day quiz, which used to be at this address.
+    if (url.pathname === '/api/entries') return env.STEPHENS_DAY.fetch(request);
+    if (url.pathname === '/results') return Response.redirect('https://stephens-day-quiz.drflynn88.workers.dev/results', 302);
+    if (url.pathname.startsWith('/g/')) return env.ASSETS.fetch(new Request(new URL('/', url), request));
+    if (!url.pathname.startsWith('/api/')) return new Response('Not found', { status: 404 });
+    try {
+      return await api(request, env, url);
+    } catch (err) {
+      console.error('[quiz]', err);
+      return json({ error: 'Something went wrong. Please try again.' }, 502);
+    }
+  },
+};

@@ -1,0 +1,33 @@
+# After Dinner Quiz
+
+https://afterdinnerquiz.com: 20 new questions a day, changing at midnight Irish
+time, and private results for whoever sets up a group. It is a Worker of its own
+(`after-dinner-quiz`) with its own storage, and shares nothing with the shop.
+
+- **Players** open `/g/<code>`, type a name and get one go a day. `/` is the same
+  quiz without a group; nobody else sees that score.
+- **Organisers** make a group at `/admin` and get a private link,
+  `/admin#<code>.<key>`. Only a hash of the key is stored, so a lost link can't be
+  recovered.
+
+## Adding questions
+
+This repo is public, so questions are committed encrypted and only the Worker can
+read them. Write each day as a plain `YYYY-MM-DD.json` **outside the repo** (the
+format is at the top of `tools/bank.mjs`; the right answer goes first), then:
+
+```bash
+node tools/bank.mjs <folder>
+```
+
+It checks every day in the folder, skips those already published, and rewrites
+`public/bank/`. If a day has no questions, an earlier set is played again.
+
+`tools/public-key.json` is the Worker's public key. The private key was made
+inside the Worker's storage and has never left it. If that storage is ever wiped,
+fetch the new key from `/api/bank-key` and encrypt every day again.
+
+## Deploying
+
+A push that touches this folder deploys it (`.github/workflows/deploy-daily-quiz.yml`).
+Tests: `node --test daily-quiz/test/unit.test.mjs`.

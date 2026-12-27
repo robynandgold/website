@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en-IE">
+<head>
+  <meta charset="UTF-8" />
+  <title>After Dinner Quiz</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="description" content="Twenty new questions every day, 25 seconds each." />
+  <!-- Shared by link only. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="After Dinner Quiz" />
+  <meta property="og:description" content="Twenty new questions every day, 25 seconds each." />
+  <meta name="theme-color" content="#10352e" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Young+Serif&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    body { display: grid; align-items: center; }
+    main {
+      width: 100%;
+      max-width: 1020px;
+      margin: 0 auto;
+      padding: 24px 20px 40px;
+      display: grid;
+      gap: 24px 64px;
+      align-items: center;
+    }
+    main > * { min-width: 0; }
+
+    .box svg { display: block; width: 100%; margin: 0 auto; }
+    .quizzing .box { display: none; }
+
+    .status { display: flex; justify-content: space-between; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+    .dots { display: flex; gap: 4px; margin: 10px 0 16px; }
+    .dots i { flex: 1; height: 6px; border-radius: 3px; background: var(--track); }
+    .dots i.right { background: var(--right); }
+    .dots i.missed { background: var(--wrong); }
+    .dots i.now { background: var(--ink); }
+
+    .clock { display: flex; align-items: center; gap: 12px; margin-bottom: 20px; }
+    .clock b { min-width: 3.2em; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .clock span { flex: 1; height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+    .clock i { display: block; height: 100%; background: var(--ink); }
+    .clock.low b { color: var(--gold); }
+    .clock.low i { background: var(--gold); }
+
+    .options { display: grid; gap: 10px; margin-top: 22px; }
+    .option {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      width: 100%;
+      padding: 12px 16px;
+      text-align: left;
+      background: var(--panel);
+      border: 1px solid var(--line);
+    }
+    .option b { color: var(--gold); font-weight: 600; width: 1em; }
+    .option span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+    .option em { font-style: normal; font-size: 14px; font-weight: 600; }
+    .option:disabled { color: var(--muted); opacity: 1; }
+    .option.picked { border-color: var(--gold); color: var(--ink); }
+    .option.right { background: var(--right-bg); border-color: var(--right-bg); color: #fff; }
+    .option.wrong { background: var(--wrong-bg); border-color: var(--wrong-bg); color: #fff; }
+    .option.right b, .option.wrong b { color: #fff; }
+    @media (hover: hover) { .option:not(:disabled):hover { border-color: var(--gold); } }
+    .feedback .main-button { width: 100%; margin-top: 18px; }
+
+    .score { font-size: 1.25rem; color: var(--gold); font-weight: 600; }
+    .aside { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--line); }
+    .aside p { margin: 0 0 8px; }
+
+    details { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; }
+    summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
+    details ol { padding-left: 1.7em; margin: 8px 0 0; }
+    details li { margin: 0 0 14px; }
+    details li strong { display: block; color: var(--gold); font-weight: 600; }
+
+    @media (min-width: 821px) {
+      main { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); padding-block: 40px; }
+      .box { order: 2; }
+      .quizzing .box { display: block; }
+      .feedback .main-button { width: auto; }
+    }
+    @media (max-width: 820px) {
+      main { max-width: 600px; }
+      .box svg { max-width: min(330px, 34svh); }
+      .quizzing { align-self: start; }
+    }
+  </style>
+</head>
+<body>
+  <main id="quiz">
+    <div class="box" id="box" aria-hidden="true"></div>
+
+    <section id="start">
+      <h1 id="title">After Dinner Quiz</h1>
+      <p>Twenty new questions every day, some of them Irish. You have 25 seconds for each. Every right answer puts a chocolate in the box.</p>
+      <p class="muted">Everyone plays individually, on their own phone. You get one go a day, and the questions change at midnight.</p>
+      <form id="begin-form">
+        <label for="name">Your name</label>
+        <input id="name" name="name" maxlength="40" autocomplete="given-name" required />
+        <button class="main-button" id="begin" type="submit">Start today’s quiz</button>
+      </form>
+      <p class="error" id="begin-error" role="alert"></p>
+      <p class="muted small" id="who-sees">You’re playing on your own, so nobody else sees your score.</p>
+      <div class="aside" id="organise">
+        <p>Want to play with family, friends or work? Set up a group, send them the link, and see how everyone did.</p>
+        <a href="/admin">Set up a group</a>
+        <p class="muted small" style="margin-top: 18px">Looking for the Stephen’s Day quiz? <a href="https://stephens-day-quiz.drflynn88.workers.dev">It’s here</a>.</p>
+      </div>
+    </section>
+
+    <section id="play" hidden>
+      <div class="status"><span id="count"></span><span id="tally"></span></div>
+      <div class="clock" id="clock"><b id="seconds"></b><span><i id="bar"></i></span></div>
+      <div class="dots" id="dots" aria-hidden="true"></div>
+      <h2 id="question" tabindex="-1"></h2>
+      <div class="options" id="options"></div>
+      <p class="error" id="trouble" role="alert"></p>
+      <div class="feedback" id="feedback" hidden>
+        <p id="fact" role="status"></p>
+        <button class="main-button" id="next" type="button"></button>
+      </div>
+    </section>
+
+    <section id="end" hidden>
+      <h2 id="verdict" tabindex="-1"></h2>
+      <p class="score" id="score"></p>
+      <p id="remark"></p>
+      <p class="muted" id="come-back"></p>
+      <div class="actions"><button class="main-button" id="share" type="button">Share my score</button></div>
+      <p class="muted" id="shared" role="status"></p>
+      <details>
+        <summary>See all the answers</summary>
+        <ol id="answers"></ol>
+      </details>
+    </section>
+  </main>
+
+  <script>
+  {
+    const LETTERS = ['A', 'B', 'C', 'D'];
+    const LIMIT = 25;
+    const NONE = -1;                 // what is recorded when time runs out
+    const TOTAL = 20;
+    const $ = id => document.getElementById(id);
+    const group = /^\/g\/([a-z0-9]{8})\/?$/i.exec(location.pathname)?.[1].toLowerCase() || '';
+    let groupName = '';
+    let state = null;                // the server's record of this quiz
+    let deadline = 0;
+    let ticker;
+    let busy = false;
+
+    // Storage can be blocked; the quiz still plays, but a reload loses its place.
+    const recall = k => { try { return localStorage.getItem(k); } catch { return null; } };
+    const keep = (k, v) => { try { localStorage.setItem(k, v); } catch {} };
+    const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
+    const player = recall('adq-player') || newId();
+    keep('adq-player', player);
+    const PLAYED = `adq-played-${group || 'solo'}`;
+    const irishDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Dublin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now());
+
+    const el = (tag, text, cls) => {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (cls) node.className = cls;
+      return node;
+    };
+
+    async function post(path, body) {
+      let res, data;
+      try {
+        res = await fetch(`/api/${path}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...(group && { g: group }), player, ...body }),
+        });
+        data = await res.json();
+      } catch { throw new Error('Couldn’t reach the quiz. Check your connection and try again.'); }
+      if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+      return data;
+    }
+
+    const right = i => state.past[i].pick === state.past[i].a;
+
+    // A box of twenty chocolates, one for each question.
+    const TOPS = [
+      '<path d="M-10-5Q-5-10 0-5T10-5M-10 3Q-5-2 0 3T10 3" class="drizzle"/>',
+      '<circle r="5" fill="#d9a877"/>',
+      '<path d="M0-9L8.5 5H-8.5Z" class="drizzle"/>',
+      '<path d="M0 8C-13-1-7-10 0-4C7-10 13-1 0 8Z" fill="#c4574a"/>',
+      '<path d="M-9-9L9 9M-9 9L9-9" class="drizzle"/>',
+    ];
+    function drawBox(showcase) {
+      let svg = `<style>.drizzle{fill:none;stroke:#f0dcc0;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}</style>
+        <rect x="3" y="3" width="354" height="286" rx="16" fill="#eec26b"/>
+        <rect x="11" y="11" width="338" height="270" rx="10" fill="#4b2a1c"/>`;
+      for (let n = 0; n < TOTAL; n++) {
+        const x = 48 + (n % 5) * 66;
+        const y = 47 + Math.floor(n / 5) * 66;
+        const played = state && n < state.past.length;
+        svg += `<g transform="translate(${x} ${y})"><circle r="28" fill="#351b11"/>`;
+        if (showcase || (played && right(n))) {
+          const shade = ['#7b4527', '#5f3019', '#e9d3b1'][(n * 7 + 1) % 3];
+          const top = TOPS[(n * 3 + 1) % 5];
+          svg += `<circle r="24" fill="#c99a4b"/>${n % 2
+            ? `<circle r="19" fill="${shade}"/>` : `<rect x="-17" y="-17" width="34" height="34" rx="8" fill="${shade}"/>`}
+            <g${shade === '#e9d3b1' ? ' style="filter:brightness(.55)"' : ''}>${top}</g>`;
+        } else if (played) {
+          svg += '<circle r="24" fill="none" stroke="#8a6137" stroke-width="2" stroke-dasharray="5 4"/>';
+        }
+        svg += '</g>';
+      }
+      $('box').innerHTML = `<svg viewBox="0 0 360 292">${svg}</svg>`;
+    }
+
+    function show(id) {
+      for (const s of ['start', 'play', 'end']) $(s).hidden = s !== id;
+      $('quiz').classList.toggle('quizzing', id === 'play');
+    }
+
+    // Draws whatever the server says: a question, its answer, or the final score.
+    function draw(next) {
+      state = next;
+      clearInterval(ticker);
+      $('trouble').textContent = '';
+      const done = state.past.length;
+      const at = state.open ? done : done - 1;
+      const item = state.open || state.past[at];
+      show('play');
+      $('count').textContent = `Question ${at + 1} of ${TOTAL}`;
+      $('tally').textContent = `${state.marks} right`;
+      $('dots').replaceChildren(...Array.from({ length: TOTAL }, (_, i) =>
+        el('i', undefined, i < done ? (right(i) ? 'right' : 'missed') : i === at ? 'now' : '')));
+      $('question').textContent = item.q;
+      $('options').replaceChildren(...item.o.map((text, i) => {
+        const button = el('button', undefined, 'option');
+        button.type = 'button';
+        button.dataset.i = i;
+        button.disabled = !state.open;
+        button.append(el('b', LETTERS[i]), el('span', text), el('em'));
+        return button;
+      }));
+      $('feedback').hidden = Boolean(state.open);
+      drawBox(false);
+      if (state.open) {
+        deadline = performance.now() + state.open.left;
+        ticker = setInterval(tick, 200);
+        tick();
+        window.scrollTo(0, 0);
+        $('question').focus({ preventScroll: true });
+        return;
+      }
+      if (item.pick === NONE) { $('seconds').textContent = '0 sec'; $('bar').style.width = 0; }
+      const mark = (i, cls, note) => {
+        $('options').children[i].classList.add(cls);
+        $('options').children[i].lastElementChild.textContent = note;
+      };
+      mark(item.a, 'right', item.pick === item.a ? 'Correct' : 'Answer');
+      if (item.pick !== item.a && item.pick !== NONE) mark(item.pick, 'wrong', 'Your pick');
+      $('fact').textContent = `${item.pick === item.a ? 'Correct.' : item.pick === NONE ? 'Time’s up.' : 'Not this time.'} ${item.f}`;
+      $('next').textContent = done === TOTAL ? 'See your score' : 'Next question';
+      $('next').disabled = false;
+      $('next').focus({ preventScroll: true });
+      $('next').scrollIntoView({ block: 'nearest' });
+    }
+
+    function tick() {
+      const left = Math.max(0, (deadline - performance.now()) / 1000);
+      $('seconds').textContent = `${Math.ceil(left)} sec`;
+      $('bar').style.width = `${Math.min(1, left / LIMIT) * 100}%`;
+      $('clock').classList.toggle('low', left <= 8);
+      if (!left) answer(NONE);
+    }
+
+    async function answer(pick) {
+      if (busy || !state.open) return;
+      busy = true;
+      clearInterval(ticker);
+      $('trouble').textContent = '';
+      for (const b of $('options').children) {
+        b.disabled = true;
+        b.classList.toggle('picked', Number(b.dataset.i) === pick);
+      }
+      const send = () => post('answer', { date: state.date, i: state.past.length, pick });
+      try {
+        // One quiet retry covers a phone switching between wifi and mobile data.
+        draw(await send().catch(() => new Promise(r => setTimeout(r, 1200)).then(send)));
+      } catch (err) {
+        $('trouble').textContent = err.message;
+        const again = el('button', 'Try again', 'plain-button');
+        again.type = 'button';
+        again.addEventListener('click', () => answer(pick));
+        $('trouble').append(el('br'), again);
+      } finally { busy = false; }
+    }
+
+    async function next() {
+      if (busy) return;
+      if (state.past.length === TOTAL) return finish();
+      busy = true;
+      $('next').disabled = true;
+      $('trouble').textContent = '';
+      try { draw(await post('next', { date: state.date, i: state.past.length })); }
+      catch (err) { $('trouble').textContent = err.message; $('next').disabled = false; }
+      finally { busy = false; }
+    }
+
+    function finish() {
+      const s = state.marks;
+      const [title, remark] =
+        s === TOTAL ? ['A full box', 'Twenty out of twenty. You don’t have to share.']
+        : s >= 16 ? ['Hardly a gap in the box', 'That is a seriously good score.']
+        : s >= 11 ? ['More than half full', 'A solid evening’s work.']
+        : s >= 6 ? ['Somebody got here first', 'A few good ones in there, and new questions tomorrow.']
+        : ['Mostly wrappers', 'Everyone has a day like this. New questions tomorrow.'];
+      show('end');
+      drawBox(false);
+      $('verdict').textContent = title;
+      $('score').textContent = `${state.name}: ${s} out of ${TOTAL}`;
+      $('remark').textContent = remark;
+      $('come-back').textContent = `${group ? `Your score is saved for whoever runs ${groupName || 'your group'}. ` : ''}The next 20 questions arrive at midnight.`;
+      $('answers').replaceChildren(...state.past.map((item, i) => {
+        const li = el('li', item.q);
+        li.append(el('strong', item.o[item.a]));
+        if (!right(i)) li.append(el('span', item.pick === NONE ? 'You ran out of time' : `You said ${item.o[item.pick]}`, 'muted'));
+        return li;
+      }));
+      window.scrollTo(0, 0);
+      $('verdict').focus({ preventScroll: true });
+    }
+
+    // Starting again on the same day picks up where this phone left off.
+    async function begin(name) {
+      const got = await post('start', { name });
+      keep(PLAYED, got.date);
+      keep('adq-name', got.name);
+      draw(got);
+      if (got.past.length === TOTAL) finish();
+    }
+
+    $('begin-form').addEventListener('submit', async e => {
+      e.preventDefault();
+      const name = $('name').value.replace(/\s+/g, ' ').trim();
+      if (!name) { $('name').value = ''; $('name').reportValidity(); return; }
+      $('begin').disabled = true;
+      $('begin-error').textContent = '';
+      try { await begin(name); } catch (err) { $('begin-error').textContent = err.message; }
+      $('begin').disabled = false;
+    });
+    $('options').addEventListener('click', e => {
+      const button = e.target.closest('.option');
+      if (button && !button.disabled) answer(Number(button.dataset.i));
+    });
+    $('next').addEventListener('click', next);
+    $('share').addEventListener('click', async () => {
+      const text = `I got ${state.marks} out of ${TOTAL} in today’s After Dinner Quiz. Can you beat it? ${location.origin}${group ? `/g/${group}` : ''}`;
+      try {
+        if (navigator.share) { await navigator.share({ text }); return; }
+        await navigator.clipboard.writeText(text);
+        $('shared').textContent = 'Copied. Paste it into your group chat.';
+      } catch (err) {
+        if (err.name !== 'AbortError') $('shared').textContent = text;
+      }
+    });
+
+    drawBox(true);
+    $('name').value = recall('adq-name') || '';
+    if (group) {
+      $('organise').hidden = true;
+      $('who-sees').textContent = 'Your name and answers are saved, and whoever runs this group can see them.';
+      fetch(`/api/group?g=${group}`).then(async res => {
+        const data = await res.json();
+        if (res.status === 404) { $('begin-form').hidden = true; $('who-sees').hidden = true; $('begin-error').textContent = data.error; }
+        if (!res.ok) return;
+        groupName = data.name;
+        $('title').textContent = groupName;
+        document.title = `${groupName} · After Dinner Quiz`;
+        if (!$('end').hidden) finish();
+      }).catch(() => {});
+    }
+    if (recall(PLAYED) === irishDate()) begin(recall('adq-name') || '').catch(err => { $('begin-error').textContent = err.message; });
+  }
+  </script>
+</body>
+</html>

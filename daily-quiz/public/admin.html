@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en-IE">
+<head>
+  <meta charset="UTF-8" />
+  <title>Your quiz group · After Dinner Quiz</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- With nothing after the #: set up a group. With #code.key: that group's
+       results. Browsers never send the part after the # to a server. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#10352e" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Young+Serif&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    main { width: 100%; max-width: 680px; margin: 0 auto; padding: 32px 20px 56px; }
+    h1 { font-size: clamp(2rem, 8vw, 2.8rem); overflow-wrap: anywhere; }
+    h2 { font-size: 1.35rem; }
+    section { margin-top: 32px; }
+    .link { display: block; margin-top: 10px; padding: 14px 16px; background: var(--panel); border-radius: 12px; overflow-wrap: anywhere; }
+    .actions { margin-top: 14px; }
+    .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 14px; }
+    .bar label { flex: 1; min-width: 200px; }
+    .bar select { margin-top: 6px; font-weight: 400; }
+    .list { margin-top: 16px; border-bottom: 1px solid var(--line); }
+    .list > * { border-top: 1px solid var(--line); }
+    .line { display: flex; align-items: baseline; gap: 12px; padding: 16px 0; }
+    summary.line { cursor: pointer; }
+    .line strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+    .line span { color: var(--muted); font-size: 15px; }
+    .line b { color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    ol { padding-left: 1.8em; margin: 0 0 16px; }
+    li { margin-bottom: 14px; }
+    li span { display: block; }
+    .ok { color: var(--right); }
+    .no { color: var(--wrong); }
+    details .plain-button { margin-bottom: 20px; }
+    #yours ul { list-style: none; padding: 0; margin: 10px 0 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <div id="create" hidden>
+      <h1>Set up a quiz group</h1>
+      <p>You get a link to send to everyone, and a private link that shows you how they did. The same 20 questions go to everybody, with a new set every day.</p>
+      <form id="create-form">
+        <label for="group-name">Group name</label>
+        <input id="group-name" maxlength="50" placeholder="The Murphys" required />
+        <button class="main-button" id="create-button" type="submit">Create the group</button>
+      </form>
+      <p class="error" id="create-error" role="alert"></p>
+      <section id="yours" hidden>
+        <h2>Groups you run on this device</h2>
+        <ul></ul>
+      </section>
+      <p style="margin-top: 32px"><a href="/">Back to the quiz</a></p>
+    </div>
+
+    <div id="manage" hidden>
+      <h1 id="name">Your group</h1>
+      <p id="message" role="status"></p>
+      <div id="loaded" hidden>
+        <section>
+          <h2>Send this to your members</h2>
+          <span class="link" id="invite"></span>
+          <div class="actions"><button class="main-button" id="share-invite" type="button">Share the link</button></div>
+        </section>
+        <section>
+          <h2>Results by day</h2>
+          <div class="bar">
+            <label>Day<select id="day"></select></label>
+            <button class="plain-button" id="refresh" type="button">Refresh</button>
+          </div>
+          <p class="muted" id="day-note"></p>
+          <div class="list" id="day-list"></div>
+        </section>
+        <section id="overall" hidden>
+          <h2>All days together</h2>
+          <p class="muted">Total points, with members matched by the name they typed.</p>
+          <div class="list" id="overall-list"></div>
+        </section>
+        <section>
+          <h2>Your private link</h2>
+          <p>Save this somewhere safe, such as a message to yourself. It is the only way back to this page, it can’t be recovered, and anyone who has it can see and delete the results.</p>
+          <div class="actions">
+            <button class="plain-button" id="copy-admin" type="button">Copy my private link</button>
+            <button class="plain-button" id="delete-group" type="button">Delete this group</button>
+          </div>
+        </section>
+      </div>
+      <p style="margin-top: 32px"><a href="/admin" id="another">Set up another group</a></p>
+    </div>
+  </main>
+
+  <script>
+  {
+    const LETTERS = ['A', 'B', 'C', 'D'];
+    const $ = id => document.getElementById(id);
+    const [, code, key] = /^#([a-z0-9]{8})\.([a-f0-9]{32})$/.exec(location.hash) || [];
+    const answers = {};      // questions by day, fetched when a name is opened
+    let data;
+
+    // Names come from whoever has the link, so everything is set as text.
+    const el = (tag, text, cls) => {
+      const node = document.createElement(tag);
+      if (text !== undefined) node.textContent = text;
+      if (cls) node.className = cls;
+      return node;
+    };
+    const mine = () => { try { return JSON.parse(localStorage.getItem('adq-groups')) || []; } catch { return []; } };
+    const setMine = list => { try { localStorage.setItem('adq-groups', JSON.stringify(list)); } catch {} };
+
+    async function call(method, path, params, body) {
+      let res, out;
+      try {
+        res = await fetch(`/api/${path}?${new URLSearchParams({ g: code || '', ...params })}`, {
+          method,
+          headers: { ...(key && { Authorization: `Bearer ${key}` }), ...(body && { 'Content-Type': 'application/json' }) },
+          body: body && JSON.stringify(body),
+        });
+        out = await res.json();
+      } catch { throw new Error('Couldn’t reach the quiz. Check your connection and try again.'); }
+      if (!res.ok) throw new Error(out.error || 'Something went wrong. Please try again.');
+      return out;
+    }
+
+    async function copy(button, text) {
+      const label = button.textContent;
+      try { await navigator.clipboard.writeText(text); button.textContent = 'Copied'; }
+      catch { button.textContent = 'Couldn’t copy. Press and hold the link instead'; }
+      setTimeout(() => { button.textContent = label; }, 2500);
+    }
+
+    // Two taps to delete, because there is no undo.
+    function twoTaps(button, action) {
+      let armed = false;
+      button.addEventListener('click', async () => {
+        if (!armed) { armed = true; button.textContent = 'Tap again to delete for good'; return; }
+        try { await action(); } catch (err) { $('message').textContent = err.message; window.scrollTo(0, 0); }
+      });
+    }
+
+    const dayName = date => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-IE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+
+    function line(tag, name, note, score) {
+      const row = el(tag, undefined, 'line');
+      row.append(el('strong', name), el('span', note), el('b', score));
+      return row;
+    }
+
+    function dayRow(e) {
+      const box = el('details');
+      const time = new Date(e.at).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Dublin' });
+      const done = e.picks.length;
+      box.append(line('summary', e.name, done < data.total ? `answered ${done} so far` : time, `${e.marks} / ${data.total}`));
+      const body = el('div');
+      const del = el('button', 'Delete this result', 'plain-button');
+      del.type = 'button';
+      twoTaps(del, async () => { await call('DELETE', 'results', { date: e.date, player: e.player }); await load(); });
+      box.append(body, del);
+      box.addEventListener('toggle', async () => {
+        if (!box.open || body.childElementCount) return;
+        body.replaceChildren(el('p', 'Loading…', 'muted'));
+        try {
+          answers[e.date] ||= (await call('GET', 'questions', { date: e.date })).questions;
+          const list = el('ol');
+          e.picks.forEach((pick, i) => {
+            const item = answers[e.date][i];
+            const right = pick === item.a;
+            const li = el('li', item.q);
+            li.append(el('span', pick === -1 ? 'Ran out of time' : `${LETTERS[pick]}. ${item.o[pick]} (${right ? 'right' : 'wrong'})`, right ? 'ok' : 'no'));
+            if (!right) li.append(el('span', `Answer: ${LETTERS[item.a]}. ${item.o[item.a]}`, 'muted'));
+            list.append(li);
+          });
+          body.replaceChildren(list);
+        } catch (err) { body.replaceChildren(); box.open = false; $('day-note').textContent = err.message; }
+      });
+      return box;
+    }
+
+    function drawDay() {
+      const date = $('day').value;
+      const rows = data.quizzes.filter(q => q.date === date);
+      $('day-note').textContent = rows.length
+        ? `${rows.length} ${rows.length === 1 ? 'person has' : 'people have'} played, highest score first. Tap a name to see their answers. If you haven’t played yet, that will spoil it.`
+        : 'Nobody has played yet.';
+      $('day-list').hidden = !rows.length;
+      $('day-list').replaceChildren(...rows.map(dayRow));
+    }
+
+    function drawOverall(days) {
+      const totals = new Map();
+      for (const q of data.quizzes) {
+        const id = q.name.toLowerCase();
+        const t = totals.get(id) || { name: q.name, points: 0, days: 0 };
+        t.points += q.marks;
+        t.days += 1;
+        totals.set(id, t);
+      }
+      $('overall').hidden = days.length < 2;
+      $('overall-list').replaceChildren(...[...totals.values()].sort((a, b) => b.points - a.points || a.days - b.days)
+        .map(t => line('div', t.name, `${t.days} ${t.days === 1 ? 'day' : 'days'}, average ${(t.points / t.days).toFixed(1)}`, String(t.points))));
+    }
+
+    async function load() {
+      $('message').textContent = 'Loading…';
+      try {
+        data = await call('GET', 'results');
+        const chosen = $('day').value;
+        const played = [...new Set(data.quizzes.map(q => q.date))];
+        const days = [...new Set([data.today, ...played])].sort().reverse();
+        $('day').replaceChildren(...days.map(d => {
+          const option = el('option', d === data.today ? `Today (${dayName(d)})` : dayName(d));
+          option.value = d;
+          return option;
+        }));
+        if (days.includes(chosen)) $('day').value = chosen;
+        $('name').textContent = data.name;
+        $('message').textContent = '';
+        $('loaded').hidden = false;
+        drawDay();
+        drawOverall(played);
+        // So a group opened from its link on a new phone is listed there too.
+        const hash = `${code}.${key}`;
+        setMine([{ name: data.name, hash }, ...mine().filter(g => g.hash !== hash)]);
+      } catch (err) { $('message').textContent = err.message; }
+    }
+
+    window.addEventListener('hashchange', () => location.reload());
+
+    if (location.hash.length > 1) {
+      const invite = `${location.origin}/g/${code}`;
+      $('manage').hidden = false;
+      if (!code) $('message').textContent = 'This page needs the full organiser link, including everything after the #.';
+      else {
+        $('invite').textContent = invite;
+        $('share-invite').addEventListener('click', async () => {
+          if (!navigator.share) return copy($('share-invite'), invite);
+          try { await navigator.share({ text: `Play today’s After Dinner Quiz with ${data.name}: 20 questions, 25 seconds each. ${invite}` }); }
+          catch (err) { if (err.name !== 'AbortError') copy($('share-invite'), invite); }
+        });
+        $('copy-admin').addEventListener('click', () => copy($('copy-admin'), location.href));
+        $('refresh').addEventListener('click', load);
+        $('day').addEventListener('change', drawDay);
+        twoTaps($('delete-group'), async () => {
+          await call('DELETE', 'groups');
+          setMine(mine().filter(g => g.hash !== `${code}.${key}`));
+          location.href = '/admin';
+        });
+        load();
+      }
+    } else {
+      $('create').hidden = false;
+      const groups = mine();
+      $('yours').hidden = !groups.length;
+      $('yours').querySelector('ul').replaceChildren(...groups.map(g => {
+        const li = el('li');
+        const a = el('a', g.name);
+        a.href = `/admin#${g.hash}`;
+        li.append(a);
+        return li;
+      }));
+      $('create-form').addEventListener('submit', async e => {
+        e.preventDefault();
+        $('create-button').disabled = true;
+        $('create-error').textContent = '';
+        try {
+          const made = await call('POST', 'groups', {}, { name: $('group-name').value });
+          const hash = `${made.code}.${made.key}`;
+          setMine([{ name: made.name, hash }, ...mine()]);
+          location.hash = hash;
+        } catch (err) { $('create-error').textContent = err.message; }
+        $('create-button').disabled = false;
+      });
+    }
+  }
+  </script>
+</body>
+</html>

@@ -1,9 +1,14 @@
-# A separate Cloudflare Worker from the shop, on a free workers.dev address.
+# A separate Cloudflare Worker from the shop, on afterdinnerquiz.com and a free
+# workers.dev address. Both open the same quiz and share the saved answers.
 # Deploy from this folder; the shop's own deploys never look in here.
 name = "stephens-day-quiz"
 main = "worker.js"
 compatibility_date = "2026-01-01"
 workers_dev = true
+routes = [
+  { pattern = "afterdinnerquiz.com", custom_domain = true },
+  { pattern = "www.afterdinnerquiz.com", custom_domain = true },
+]
 
 [assets]
 directory = "./public"

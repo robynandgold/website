@@ -47,3 +47,16 @@ jobs:
             sleep 3
           done
           exit 1
+      # A new domain needs a few minutes for its DNS and certificate.
+      - name: Check the domain
+        run: |
+          for host in afterdinnerquiz.com www.afterdinnerquiz.com; do
+            for i in $(seq 40); do
+              if curl -fsS -m 10 "https://$host/" | grep -q 'family quiz</title>' \
+                && curl -fsS -m 10 "https://$host/api/health" | grep -q '"ok":true'; then
+                echo "$host: up"; continue 2
+              fi
+              sleep 5
+            done
+            echo "$host: not up"; exit 1
+          done

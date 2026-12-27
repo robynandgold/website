@@ -305,7 +305,7 @@ async function api(request, env, url) {
   if (route === 'GET health') {
     const today = irishDate();
     const set = await bank.setFor(today);
-    return json({ ok: (await bank.questions(set)).length === TOTAL, today, set });
+    return json({ ok: (await bank.questions(set)).length === TOTAL, today, set, version: env.VERSION });
   }
   if (route === 'GET bank-key') return json(await bank.publicKey());
 

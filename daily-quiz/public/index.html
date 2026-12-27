@@ -68,8 +68,11 @@
     .feedback .main-button { width: 100%; margin-top: 18px; }
 
     .score { font-size: 1.25rem; color: var(--gold); font-weight: 600; }
-    .aside { margin-top: 32px; padding-top: 18px; border-top: 1px solid var(--line); }
-    .aside p { margin: 0 0 8px; }
+    .organise { margin: 24px 0 14px; padding: 22px 20px; background: var(--panel); border: 1px solid var(--gold); border-radius: 16px; }
+    .organise h2 { font-size: 1.45rem; }
+    .organise p { margin-top: 8px; }
+    .organise .button { justify-content: center; width: 100%; margin-top: 18px; }
+    #solo { width: 100%; }
 
     details { margin-top: 26px; border-top: 1px solid var(--line); padding-top: 14px; }
     summary { cursor: pointer; padding: 8px 0; font-weight: 600; }
@@ -85,7 +88,7 @@
     }
     @media (max-width: 820px) {
       main { max-width: 600px; }
-      .box svg { max-width: min(330px, 34svh); }
+      .box svg { max-width: min(230px, 24svh); }
       .quizzing { align-self: start; }
     }
   </style>
@@ -97,18 +100,21 @@
     <section id="start">
       <h1 id="title">After Dinner Quiz</h1>
       <p>Twenty new questions every day, some of them Irish. Everyone plays the same questions each day, with 25 seconds for each. Every right answer puts a chocolate in the box.</p>
+      <div class="organise" id="organise">
+        <h2>Play with family or friends</h2>
+        <p>Name your group, send everyone the link, and see how they all did.</p>
+        <a class="button main-button" href="/admin">Set up your group quiz</a>
+        <p class="small" id="yours" hidden>Your groups: </p>
+      </div>
+      <button class="plain-button" id="solo" type="button">Just play on my own</button>
       <p class="muted">Everyone plays individually, on their own phone. You get one go a day, and the questions change at midnight.</p>
-      <form id="begin-form">
+      <form id="begin-form" hidden>
         <label for="name">Your name</label>
         <input id="name" name="name" maxlength="40" autocomplete="given-name" required />
         <button class="main-button" id="begin" type="submit">Start today’s quiz</button>
       </form>
       <p class="error" id="begin-error" role="alert"></p>
-      <p class="muted small" id="who-sees">You’re playing on your own, so nobody else sees your score.</p>
-      <div class="aside" id="organise">
-        <p>Want to play with family, friends or work? Set up a group, send them the link, and see how everyone did.</p>
-        <a href="/admin">Set up a group</a>
-      </div>
+      <p class="muted small" id="who-sees" hidden>You’re playing on your own, so nobody else sees your score.</p>
     </section>
 
     <section id="play" hidden>
@@ -129,7 +135,7 @@
       <p class="score" id="score"></p>
       <p id="remark"></p>
       <p class="muted" id="come-back"></p>
-      <div class="actions"><button class="main-button" id="share" type="button">Share my score</button></div>
+      <div class="actions"><button class="main-button" id="share" type="button">Share my score</button><a class="button plain-button" id="end-organise" href="/admin" hidden>Set up a group quiz</a></div>
       <p class="muted" id="shared" role="status"></p>
       <details>
         <summary>See all the answers</summary>
@@ -320,6 +326,7 @@
       $('verdict').textContent = title;
       $('score').textContent = `${state.name}: ${s} out of ${TOTAL}`;
       $('remark').textContent = remark;
+      $('end-organise').hidden = Boolean(group);
       $('come-back').textContent = `${group ? `Your score is saved for whoever runs ${groupName || 'your group'}. ` : ''}The next 20 questions arrive at midnight.`;
       $('answers').replaceChildren(...state.past.map((item, i) => {
         const li = el('li', item.q);
@@ -367,8 +374,25 @@
 
     drawBox(true);
     $('name').value = recall('adq-name') || '';
+    const showForm = () => {
+      $('solo').hidden = true;
+      $('begin-form').hidden = false;
+      $('who-sees').hidden = false;
+    };
+    $('solo').addEventListener('click', () => { showForm(); $('name').focus(); });
+    if (!group) {
+      let mine = [];
+      try { mine = JSON.parse(recall('adq-groups')) || []; } catch {}
+      $('yours').hidden = !mine.length;
+      mine.forEach((g, i) => {
+        const a = el('a', g.name);
+        a.href = `/admin#${g.hash}`;
+        $('yours').append(i ? ', ' : '', a);
+      });
+    }
     if (group) {
       $('organise').hidden = true;
+      showForm();
       $('who-sees').textContent = 'Your name and answers are saved, and whoever runs this group can see them.';
       fetch(`/api/group?g=${group}`).then(async res => {
         const data = await res.json();

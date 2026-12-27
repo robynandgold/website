@@ -12,6 +12,7 @@
 //   GET    /api/questions?g=code&date=…            a day's questions and answers (needs the key)
 //   DELETE /api/results?g=code&date=…&player=…     remove one quiz (needs the key)
 //   DELETE /api/groups?g=code                      remove the group (needs the key)
+//   GET    /api/usage                              totals for the site's owner (needs the owner's key)
 //   GET    /api/bank-key                           the public key questions are encrypted with
 //   GET    /api/health                             can today's questions be read?
 //
@@ -29,6 +30,13 @@ const GROUPS_PER_VISITOR = 10;
 const MAX_FROM = 10;               // other groups looked in for today's score
 const SOLO_KEPT_MS = 3 * 86400e3;
 
+// SHA-256 of the random key in the owner's usage link. The key isn't in this
+// (public) repo and can't be worked out from this.
+const OWNER_KEY_HASH = 'd5d333a07898bd7fbc20b3aba5e7de911a64160ae99d576c77baac389fe5c477';
+// The check that runs after each deploy (test/live.mjs) isn't a visitor.
+const CHECK_PLAYER = 'deploy-check-0000000';
+const CHECK_GROUP = 'Deploy check';
+
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const fail = (error, status = 400, more) => ({ error, status, ...more });
@@ -45,6 +53,12 @@ export class Bank extends DurableObject {
     super(ctx, env);
     this.sql = ctx.storage.sql;
     this.sql.exec('CREATE TABLE IF NOT EXISTS made (who TEXT NOT NULL, at INTEGER NOT NULL)');
+    // Totals only: no names, and players only as a salted hash of a random id.
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS days (
+      date TEXT PRIMARY KEY, players INTEGER NOT NULL DEFAULT 0, solo INTEGER NOT NULL DEFAULT 0,
+      finished INTEGER NOT NULL DEFAULT 0, marks INTEGER NOT NULL DEFAULT 0,
+      groups_made INTEGER NOT NULL DEFAULT 0, groups_active INTEGER NOT NULL DEFAULT 0)`);
+    this.sql.exec('CREATE TABLE IF NOT EXISTS people (who TEXT PRIMARY KEY, days INTEGER NOT NULL, last TEXT NOT NULL)');
     ctx.blockConcurrencyWhile(async () => {
       this.keys = await ctx.storage.get('keys');
       if (this.keys) return;
@@ -79,6 +93,28 @@ export class Bank extends DurableObject {
     const questions = JSON.parse(text);
     this.sets.set(set, questions);
     return questions;
+  }
+
+  count(date, add) {
+    this.sql.exec('INSERT OR IGNORE INTO days (date) VALUES (?)', date);
+    for (const column of ['players', 'solo', 'finished', 'marks', 'groups_made', 'groups_active']) {
+      if (add[column]) this.sql.exec(`UPDATE days SET ${column} = ${column} + ? WHERE date = ?`, add[column], date);
+    }
+  }
+  async countPlayer(date, player, add) {
+    const who = await sha256(this.keys.salt + player);
+    this.count(date, add);
+    this.sql.exec(`INSERT INTO people (who, days, last) VALUES (?, 1, ?)
+      ON CONFLICT (who) DO UPDATE SET days = days + (last != excluded.last), last = excluded.last`, who, date);
+  }
+  async usage(key) {
+    if (await sha256(key) !== OWNER_KEY_HASH) return null;
+    return {
+      today: irishDate(), total: TOTAL,
+      days: this.sql.exec('SELECT * FROM days ORDER BY date DESC').toArray(),
+      people: this.sql.exec('SELECT COUNT(*) AS n FROM people').one().n,
+      returning: this.sql.exec('SELECT COUNT(*) AS n FROM people WHERE days > 1').one().n,
+    };
   }
 
   // The visitor is kept for a day, only as a salted hash.
@@ -140,6 +176,11 @@ export class Group extends DurableObject {
     r.picks.push(pick);
     r.opened = 0;
     this.store(r);
+    if (r.picks.length === TOTAL) this.tell(r.player, () => this.bank.count(r.date, { finished: 1, marks: r.marks }));
+  }
+  // Passes a total on to the usage page, without the player waiting on it.
+  tell(player, send) {
+    if (player !== CHECK_PLAYER) this.ctx.waitUntil(send().catch(err => console.error('[usage]', err)));
   }
   store(r) {
     this.sql.exec('UPDATE quizzes SET picks = ?, marks = ?, opened = ? WHERE date = ? AND player = ?',
@@ -186,6 +227,9 @@ export class Group extends DurableObject {
       const now = Date.now();
       this.sql.exec('INSERT INTO quizzes (date, player, name, quiz_set, picks, marks, opened, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
         date, player, name, set, JSON.stringify(earlier?.picks || []), earlier?.marks || 0, earlier ? 0 : now, earlier?.at || now);
+      // A score carried in from another group is the same go, already counted there.
+      const add = { groups_active: !solo && !today.length ? 1 : 0, players: earlier ? 0 : 1, solo: solo && !earlier ? 1 : 0 };
+      this.tell(player, () => (earlier ? this.bank.count(date, add) : this.bank.countPlayer(date, player, add)));
     }
     return this.state(this.row(date, player), questions);
   }
@@ -268,6 +312,7 @@ async function api(request, env, url) {
       const key = crypto.randomUUID().replaceAll('-', '');
       const code = groupCode();
       if (!await group(`group:${code}`).create(name, await sha256(key))) throw new Error('Group code already taken');
+      if (name !== CHECK_GROUP) await bank.count(irishDate(), { groups_made: 1 });
       return json({ code, key, name });
     }
 
@@ -297,6 +342,12 @@ async function api(request, env, url) {
     return json(problem, status);
   }
 
+  const key = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
+  if (route === 'GET usage') {
+    const usage = await bank.usage(key);
+    return usage ? json(usage) : json({ error: 'This page needs the full usage link, including everything after the #.' }, 401);
+  }
+
   const code = url.searchParams.get('g') || '';
   if (!CODE.test(code)) return json({ error: 'Not found' }, 404);
   const stub = group(`group:${code}`);
@@ -305,7 +356,6 @@ async function api(request, env, url) {
     return about ? json({ name: about.name }) : json({ error: 'This group doesn’t exist. Check the link with whoever sent it.' }, 404);
   }
 
-  const key = (request.headers.get('Authorization') || '').replace(/^Bearer /, '');
   const date = url.searchParams.get('date') || '';
   let out;
   if (route === 'GET results') out = await stub.results(key);

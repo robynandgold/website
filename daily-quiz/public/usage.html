@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en-IE">
+<head>
+  <meta charset="UTF-8" />
+  <title>Usage · After Dinner Quiz</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <!-- The site owner's totals. The key is the part of the link after the #. -->
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="theme-color" content="#10352e" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Young+Serif&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/style.css" />
+  <style>
+    main { width: 100%; max-width: 680px; margin: 0 auto; padding: 32px 20px 56px; }
+    h1 { font-size: clamp(2rem, 8vw, 2.8rem); }
+    h2 { font-size: 1.35rem; margin-top: 36px; }
+    dl { margin: 14px 0 0; }
+    dl div { display: flex; justify-content: space-between; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+    dd { margin: 0; color: var(--gold); font-weight: 600; font-variant-numeric: tabular-nums; }
+    table { width: 100%; margin-top: 14px; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    th, td { padding: 12px 0 12px 8px; text-align: right; border-top: 1px solid var(--line); }
+    th { color: var(--muted); font-size: 15px; font-weight: 400; border-top: 0; vertical-align: bottom; }
+    th:first-child, td:first-child { padding-left: 0; text-align: left; white-space: nowrap; }
+    #refresh { margin-top: 28px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Quiz usage</h1>
+    <p id="message" role="status"></p>
+    <div id="loaded" hidden>
+      <h2>Today</h2>
+      <dl id="today"></dl>
+      <h2>Since counting began</h2>
+      <dl id="ever"></dl>
+      <h2>Day by day</h2>
+      <table>
+        <thead><tr><th scope="col">Day</th><th scope="col">Players</th><th scope="col">Finished</th><th scope="col">Groups playing</th><th scope="col">Average</th></tr></thead>
+        <tbody id="days"></tbody>
+      </table>
+      <p class="muted small">Someone who adds one score to several groups counts as one player. A person using two phones or browsers counts as two. Days run midnight to midnight, Irish time.</p>
+      <button class="plain-button" id="refresh" type="button">Refresh</button>
+    </div>
+  </main>
+  <script>
+  {
+    const $ = id => document.getElementById(id);
+    const el = (tag, text) => { const node = document.createElement(tag); node.textContent = text; return node; };
+    const average = d => (d.finished ? (d.marks / d.finished).toFixed(1) : 'None yet');
+    const dayName = date => new Date(`${date}T12:00:00Z`).toLocaleDateString('en-IE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
+    const fill = (list, rows) => list.replaceChildren(...rows.map(([name, value]) => {
+      const row = el('div', '');
+      row.append(el('dt', name), el('dd', value));
+      return row;
+    }));
+
+    async function load() {
+      $('message').textContent = 'Loading…';
+      try {
+        const res = await fetch('/api/usage', { headers: { Authorization: `Bearer ${location.hash.slice(1)}` } });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
+        const none = { players: 0, solo: 0, finished: 0, marks: 0, groups_made: 0, groups_active: 0 };
+        const today = data.days.find(d => d.date === data.today) || none;
+        const sum = key => data.days.reduce((n, d) => n + d[key], 0);
+        fill($('today'), [
+          ['Players', today.players],
+          ['Finished all 20', today.finished],
+          ['Playing solo', today.solo],
+          ['Groups playing', today.groups_active],
+          ['New groups set up', today.groups_made],
+          ['Average score', average(today)],
+        ]);
+        fill($('ever'), [
+          ['Different people', data.people],
+          ['Played on more than one day', data.returning],
+          ['Quizzes started', sum('players')],
+          ['Groups set up', sum('groups_made')],
+        ]);
+        $('days').replaceChildren(...data.days.map(d => {
+          const row = el('tr', '');
+          row.append(el('td', dayName(d.date)), el('td', d.players), el('td', d.finished), el('td', d.groups_active), el('td', d.finished ? average(d) : ''));
+          return row;
+        }));
+        $('message').textContent = '';
+        $('loaded').hidden = false;
+      } catch (err) { $('message').textContent = err.message; }
+    }
+    $('refresh').addEventListener('click', load);
+    load();
+  }
+  </script>
+</body>
+</html>

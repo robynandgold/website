@@ -10,6 +10,8 @@ time, and private results for whoever sets up a group. It is a Worker of its own
 - **Organisers** make a group at `/admin` and get a private link,
   `/admin#<code>.<key>`. Only a hash of the key is stored, so a lost link can't be
   recovered.
+- **The owner** sees totals at `/usage#<key>`: players, finishes and groups per day,
+  with no names. Its key is only in the project's files; the hash is in `worker.js`.
 
 ## Adding questions
 

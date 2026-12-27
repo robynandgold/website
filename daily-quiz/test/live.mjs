@@ -33,4 +33,5 @@ try {
 assert.equal((await call('GET', `group?g=${g}`)).status, 404);
 // An empty entry is refused by the Stephen's Day quiz itself, which shows it is still reachable.
 assert.deepEqual((await call('POST', 'entries')).data, { error: 'Invalid entry' });
+assert.equal((await call('GET', 'usage')).status, 401, 'usage needs the owner’s key');
 console.log('Live site works end to end');

@@ -35,8 +35,9 @@ jobs:
           good=0
           for i in $(seq 40); do
             if curl -fsS "$url/api/health" | grep -q '"ok":true' \
-              && curl -fsS "$url/" | grep -q 'family quiz</title>' \
+              && curl -fsS "$url/" | grep -q 'The quiz is over</title>' \
               && curl -fsS "$url/questions.js" | grep -q 'QUIZ_QUESTIONS' \
+              && [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST "$url/api/entries")" = 410 ] \
               && curl -fsSL "$url/results" | grep -q 'quiz results</title>'; then
               good=$((good + 1)); echo "round $i: up"
               [ $good -ge 5 ] && exit 0

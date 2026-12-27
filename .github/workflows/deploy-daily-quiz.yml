@@ -49,3 +49,8 @@ jobs:
             done
             echo "$host: not up"; exit 1
           done
+      - name: Play one question on the live site
+        run: |
+          [ -f daily-quiz/public/bank/index.json ] || exit 0
+          node daily-quiz/test/live.mjs https://afterdinnerquiz.com
+          curl -fsS https://stephens-day-quiz.drflynn88.workers.dev/ | grep -q 'family quiz</title>'

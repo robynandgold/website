@@ -1,0 +1,34 @@
+// A quick run through the live site after a deploy: makes a group, answers one
+// question, reads the results, then deletes the group.
+//   node daily-quiz/test/live.mjs https://afterdinnerquiz.com
+import assert from 'node:assert/strict';
+
+const site = process.argv[2];
+const call = async (method, path, { body, key } = {}) => {
+  const res = await fetch(`${site}/api/${path}`, {
+    method,
+    headers: { ...(body && { 'Content-Type': 'application/json' }), ...(key && { Authorization: `Bearer ${key}` }) },
+    body: body && JSON.stringify(body),
+  });
+  return { status: res.status, data: await res.json() };
+};
+
+const { status, data: { code: g, key } } = await call('POST', 'groups', { body: { name: 'Deploy check' } });
+assert.equal(status, 200, 'group made');
+try {
+  const player = 'deploy-check-0000000';
+  const started = (await call('POST', 'start', { body: { g, player, name: 'Robot' } })).data;
+  assert.equal(started.open.o.length, 4);
+  assert.equal(started.open.a, undefined, 'the answer is not sent with the question');
+  assert.equal(started.repeat, false, 'today has questions of its own');
+  const { data } = await call('POST', 'answer', { body: { g, player, date: started.date, i: 0, pick: 0 } });
+  assert.equal(data.past.length, 1);
+  assert.equal((await call('GET', `results?g=${g}`)).status, 401, 'results need the key');
+  assert.equal((await call('GET', `results?g=${g}`, { key })).data.quizzes[0].name, 'Robot');
+} finally {
+  assert.equal((await call('DELETE', `groups?g=${g}`, { key })).status, 200, 'group deleted');
+}
+assert.equal((await call('GET', `group?g=${g}`)).status, 404);
+// An empty entry is refused by the Stephen's Day quiz itself, which shows it is still reachable.
+assert.deepEqual((await call('POST', 'entries')).data, { error: 'Invalid entry' });
+console.log('Live site works end to end');

@@ -20,9 +20,10 @@
     .link { display: block; margin-top: 10px; padding: 14px 16px; background: var(--panel); border-radius: 12px; overflow-wrap: anywhere; }
     .actions { margin-top: 14px; }
     a.button { color: inherit; }
-    .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; margin-top: 14px; }
-    .bar label { flex: 1; min-width: 200px; }
-    .bar select { margin-top: 6px; font-weight: 400; }
+    .bar { display: flex; gap: 12px; }
+    #results { margin-top: 20px; }
+    .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    .bar select { flex: 1; min-width: 0; width: auto; }
     .list { margin-top: 16px; border-bottom: 1px solid var(--line); }
     .list > * { border-top: 1px solid var(--line); }
     .line { display: flex; align-items: baseline; gap: 12px; padding: 16px 0; }
@@ -30,6 +31,14 @@
     .line strong { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
     .line span { color: var(--muted); font-size: 15px; }
     .line b { color: var(--gold); font-variant-numeric: tabular-nums; white-space: nowrap; }
+    .scores { background: var(--panel); border: 1px solid var(--gold); border-radius: 16px; padding: 0 18px; }
+    .scores > :first-child { border-top: 0; }
+    .scores .line { align-items: center; flex-wrap: wrap; padding: 18px 0; }
+    .scores .line i { min-width: 1.4em; color: var(--muted); font-style: normal; font-variant-numeric: tabular-nums; }
+    .scores .line strong { font-size: 1.25rem; line-height: 1.25; }
+    .scores .line b { font-size: 1.75rem; line-height: 1.1; font-weight: 600; }
+    .scores .line b small { font: 400 15px "Figtree", system-ui, sans-serif; color: var(--muted); }
+    .scores > .top summary strong { color: var(--gold); }
     ol { padding-left: 1.8em; margin: 0 0 16px; }
     li { margin-bottom: 14px; }
     li span { display: block; }
@@ -61,24 +70,24 @@
       <h1 id="name">Your group</h1>
       <p id="message" role="status"></p>
       <div id="loaded" hidden>
-        <section>
-          <h2>Send this to your members</h2>
-          <span class="link" id="invite"></span>
-          <div class="actions"><button class="main-button" id="share-invite" type="button">Share the link</button><a class="button plain-button" id="play">Play in this group</a></div>
-        </section>
-        <section>
-          <h2>Results by day</h2>
+        <section id="results">
+          <h2 class="sr">Results</h2>
           <div class="bar">
-            <label>Day<select id="day"></select></label>
+            <select id="day" aria-label="Day"></select>
             <button class="plain-button" id="refresh" type="button">Refresh</button>
           </div>
+          <div class="list scores" id="day-list"></div>
           <p class="muted" id="day-note"></p>
-          <div class="list" id="day-list"></div>
         </section>
         <section id="overall" hidden>
           <h2>All days together</h2>
           <p class="muted">Total points, with members matched by the name they typed.</p>
           <div class="list" id="overall-list"></div>
+        </section>
+        <section id="invite-section">
+          <h2>Send this to your members</h2>
+          <span class="link" id="invite"></span>
+          <div class="actions"><button class="main-button" id="share-invite" type="button">Share the link</button><a class="button plain-button" id="play">Play in this group</a></div>
         </section>
         <section>
           <h2>Your private link</h2>
@@ -149,11 +158,15 @@
       return row;
     }
 
-    function dayRow(e) {
-      const box = el('details');
+    function dayRow(e, i, rows) {
+      const place = rows.findIndex(o => o.marks === e.marks) + 1;     // equal scores share a place
+      const box = el('details', undefined, place === 1 ? 'top' : '');
       const time = new Date(e.at).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Dublin' });
       const done = e.picks.length;
-      box.append(line('summary', e.name, done < data.total ? `answered ${done} so far` : time, `${e.marks} / ${data.total}`));
+      const head = line('summary', e.name, done < data.total ? `${done} answered` : time, String(e.marks));
+      head.prepend(el('i', String(place)));
+      head.lastElementChild.append(el('small', ` / ${data.total}`));
+      box.append(head);
       const body = el('div');
       const del = el('button', 'Delete this result', 'plain-button');
       del.type = 'button';
@@ -183,8 +196,8 @@
       const date = $('day').value;
       const rows = data.quizzes.filter(q => q.date === date);
       $('day-note').textContent = rows.length
-        ? `${rows.length} ${rows.length === 1 ? 'person has' : 'people have'} played, highest score first. Tap a name to see their answers. If you haven’t played yet, that will spoil it.`
-        : 'Nobody has played yet.';
+        ? `${rows.length} ${rows.length === 1 ? 'person has' : 'people have'} played. Tap a name to see their answers, but play first or it will spoil the quiz.`
+        : 'Nobody has played yet today.';
       $('day-list').hidden = !rows.length;
       $('day-list').replaceChildren(...rows.map(dayRow));
     }
@@ -219,6 +232,8 @@
         $('name').textContent = data.name;
         $('message').textContent = '';
         $('loaded').hidden = false;
+        // Until somebody has played, the link to send out is what matters.
+        $('loaded').insertBefore($('invite-section'), data.quizzes.length ? $('loaded').lastElementChild : $('results'));
         drawDay();
         drawOverall(played);
         // So a group opened from its link on a new phone is listed there too.

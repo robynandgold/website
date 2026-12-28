@@ -14,6 +14,12 @@ time, and private results for whoever sets up a group. It is a Worker of its own
 - **The owner** sees totals at `/usage#<key>`: players, finishes and groups per day,
   with no names. Its key is only in the project's files; the hash is in `worker.js`.
 
+## The final round
+
+After the 20, a player can back one of the subjects in `lib.js` for three harder
+questions: 2 points for a right answer, 1 lost for a wrong one, nothing for a pass.
+It is offered only on days that have a `special-<date>` file.
+
 ## Adding questions
 
 This repo is public, so questions are committed encrypted and only the Worker can

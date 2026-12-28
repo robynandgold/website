@@ -87,5 +87,5 @@ summary.line { cursor: pointer; }
 .scores .line i { min-width: 1.4em; color: var(--muted); font-style: normal; font-variant-numeric: tabular-nums; }
 .scores .line strong { font-size: 1.25rem; line-height: 1.25; }
 .scores .line b { font-size: 1.75rem; line-height: 1.1; font-weight: 600; }
-.scores .line b small { font: 400 15px "Figtree", system-ui, sans-serif; color: var(--muted); }
+.scores .line small { display: block; margin-top: 3px; font-size: 15px; font-weight: 400; color: var(--muted); }
 .scores > .top strong { color: var(--gold); }

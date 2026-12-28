@@ -8,6 +8,8 @@
 //                        codes, or '' for solo), so one go counts in every group
 //   POST   /api/answer   { g?, player, date, i, pick }
 //   POST   /api/next     { g?, player, date, i }   open question i
+//   POST   /api/back     { g?, player, date, subject, from? } begin the final round on one subject;
+//                        its questions then go through answer and next, as numbers 20 onwards
 //   POST   /api/scores   { g, player, date }       the day's names and scores, once this player has finished
 //   GET    /api/results?g=code                     every member's quizzes (needs the key)
 //   GET    /api/questions?g=code&date=…            a day's questions and answers (needs the key)
@@ -21,8 +23,9 @@
 // here too, so the answers are never in the page for a player to find. This repo
 // is public, so the question files are encrypted: see tools/bank.mjs.
 import { DurableObject } from 'cloudflare:workers';
-import { TOTAL, irishDate, pickSet, cleanText, groupCode, sha256 } from './lib.js';
+import { TOTAL, SPECIAL, SUBJECTS, bonusFor, irishDate, pickSet, cleanText, groupCode, sha256 } from './lib.js';
 
+const FULL = TOTAL + SPECIAL;
 const LIMIT_MS = 25_000;
 const GRACE_MS = 3_000;          // a tap in the last second still has to travel
 const PLAYERS_PER_DAY = 300;     // in one group
@@ -42,6 +45,12 @@ const json = (data, status = 200) =>
   Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const fail = (error, status = 400, more) => ({ error, status, ...more });
 
+// Adds a column that tables made by an earlier version don't have.
+const addColumn = (sql, table, column, type) => {
+  const has = sql.exec('SELECT 1 FROM pragma_table_info(?) WHERE name = ?', table, column).toArray().length;
+  if (!has) sql.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+};
+
 const RSA = { name: 'RSA-OAEP', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' };
 const bytes = b64 => Uint8Array.from(atob(b64), c => c.charCodeAt(0));
 
@@ -59,6 +68,7 @@ export class Bank extends DurableObject {
       date TEXT PRIMARY KEY, players INTEGER NOT NULL DEFAULT 0, solo INTEGER NOT NULL DEFAULT 0,
       finished INTEGER NOT NULL DEFAULT 0, marks INTEGER NOT NULL DEFAULT 0,
       groups_made INTEGER NOT NULL DEFAULT 0, groups_active INTEGER NOT NULL DEFAULT 0)`);
+    addColumn(this.sql, 'days', 'special', 'INTEGER NOT NULL DEFAULT 0');
     this.sql.exec('CREATE TABLE IF NOT EXISTS people (who TEXT PRIMARY KEY, days INTEGER NOT NULL, last TEXT NOT NULL)');
     ctx.blockConcurrencyWhile(async () => {
       this.keys = await ctx.storage.get('keys');
@@ -96,9 +106,16 @@ export class Bank extends DurableObject {
     return questions;
   }
 
+  // A day's general questions, and its final round by subject (null if it has none).
+  async paper(set, date) {
+    const questions = await this.questions(set);
+    if (!(await this.file('special')).includes(date)) return { questions, special: null };
+    return { questions, special: await this.questions(`special-${date}`) };
+  }
+
   count(date, add) {
     this.sql.exec('INSERT OR IGNORE INTO days (date) VALUES (?)', date);
-    for (const column of ['players', 'solo', 'finished', 'marks', 'groups_made', 'groups_active']) {
+    for (const column of ['players', 'solo', 'finished', 'marks', 'groups_made', 'groups_active', 'special']) {
       if (add[column]) this.sql.exec(`UPDATE days SET ${column} = ${column} + ? WHERE date = ?`, add[column], date);
     }
   }
@@ -140,6 +157,12 @@ export class Group extends DurableObject {
     this.bank = env.BANK.get(env.BANK.idFromName('bank'));
     // Only a real group has tables; asking about a made-up code stores nothing.
     this.ready = this.sql.exec("SELECT 1 FROM sqlite_master WHERE name = 'quizzes'").toArray().length > 0;
+    if (this.ready) this.upgrade();
+  }
+
+  upgrade() {
+    addColumn(this.sql, 'quizzes', 'subject', 'TEXT');                       // backed in the final round
+    addColumn(this.sql, 'quizzes', 'bonus', 'INTEGER NOT NULL DEFAULT 0');   // points it won or lost
   }
 
   setUp() {
@@ -147,11 +170,12 @@ export class Group extends DurableObject {
     this.sql.exec(`CREATE TABLE IF NOT EXISTS quizzes (
       date TEXT NOT NULL, player TEXT NOT NULL, name TEXT NOT NULL,
       quiz_set TEXT NOT NULL,           -- the day the questions were written for
-      picks TEXT NOT NULL,              -- option positions so far, -1 for out of time
-      marks INTEGER NOT NULL,           -- how many are right
+      picks TEXT NOT NULL,              -- option positions so far, the final round's last; -1 is a pass or out of time
+      marks INTEGER NOT NULL,           -- how many of the first 20 are right
       opened INTEGER NOT NULL,          -- when the latest question was shown
       at INTEGER NOT NULL,
       PRIMARY KEY (date, player))`);
+    this.upgrade();
     this.ready = true;
   }
 
@@ -173,7 +197,9 @@ export class Group extends DurableObject {
   // The question on screen: the latest answered one until the next is opened.
   // `opened` is 0 while the player is reading an answer.
   record(r, questions, pick) {
-    if (questions[r.picks.length].a === pick) r.marks += 1;
+    const { a } = questions[r.picks.length];
+    if (r.subject) r.bonus += bonusFor(pick, a);
+    else if (pick === a) r.marks += 1;
     r.picks.push(pick);
     r.opened = 0;
     this.store(r);
@@ -184,17 +210,27 @@ export class Group extends DurableObject {
     if (player !== CHECK_PLAYER) this.ctx.waitUntil(send().catch(err => console.error('[usage]', err)));
   }
   store(r) {
-    this.sql.exec('UPDATE quizzes SET picks = ?, marks = ?, opened = ? WHERE date = ? AND player = ?',
-      JSON.stringify(r.picks), r.marks, r.opened, r.date, r.player);
+    this.sql.exec('UPDATE quizzes SET picks = ?, marks = ?, opened = ?, subject = ?, bonus = ? WHERE date = ? AND player = ?',
+      JSON.stringify(r.picks), r.marks, r.opened, r.subject, r.bonus, r.date, r.player);
   }
 
-  state(r, questions) {
+  // Every question this player has been or can be asked, in order.
+  asked(r, paper) {
+    return r.subject ? [...paper.questions, ...paper.special[r.subject]] : paper.questions;
+  }
+
+  state(r, paper) {
+    const questions = this.asked(r, paper);
     const now = Date.now();
     if (r.opened && now > r.opened + LIMIT_MS + GRACE_MS) this.record(r, questions, -1);
     const done = r.picks.length;
     const past = questions.slice(0, done).map((q, i) => ({ q: q.q, o: q.o, a: q.a, f: q.f, pick: r.picks[i] }));
     return {
       date: r.date, name: r.name, marks: r.marks, total: TOTAL, repeat: r.quiz_set !== r.date, past,
+      over: !r.opened && done === (r.subject ? FULL : TOTAL),
+      subject: r.subject ? SUBJECTS[r.subject] : null, bonus: r.bonus,
+      subjects: done === TOTAL && !r.subject && paper.special
+        ? Object.keys(SUBJECTS).filter(id => paper.special[id]).map(id => ({ id, name: SUBJECTS[id] })) : null,
       open: r.opened ? { q: questions[done].q, o: questions[done].o, left: Math.max(0, r.opened + LIMIT_MS - now) } : null,
     };
   }
@@ -204,18 +240,20 @@ export class Group extends DurableObject {
 
   // `elsewhere` is this player's quizzes in other groups. Everyone gets the same
   // questions, so a second go would be played knowing the answers: a finished one
-  // is copied in, and an unfinished one has to be finished first.
+  // is copied in, and an unfinished one has to be finished first. The same goes for
+  // the final round, which may have been played after this group got the score.
   async start(solo, player, name, elsewhere) {
     if (!solo && !this.about()) return fail('This group doesn’t exist. Check the link with whoever sent it.', 404);
     const date = irishDate();
     const known = this.row(date, player);
     const others = elsewhere.filter(e => e.date === date).sort((a, b) => a.at - b.at);
-    const earlier = others.find(e => e.picks.length === TOTAL);
+    const earlier = others.find(e => e.picks.length >= TOTAL);
+    const backed = others.find(e => e.subject && e.picks.length === FULL);
     if (!known && !earlier && others.length) {
       return fail('You’ve already started today’s quiz. Finish it, then come back to this link and your score will count here too.', 409, { unfinished: others[0].from });
     }
     const set = known ? known.quiz_set : earlier ? earlier.quiz_set : await this.bank.setFor(date);
-    const questions = await this.bank.questions(set);
+    const paper = await this.bank.paper(set, date);
     if (solo && !this.ready) { this.setUp(); await this.ctx.storage.setAlarm(Date.now() + SOLO_KEPT_MS); }
     // Nothing below waits, so two taps on Start can't begin two quizzes.
     if (!this.row(date, player)) {
@@ -227,36 +265,67 @@ export class Group extends DurableObject {
       if (today.length >= PLAYERS_PER_DAY) return fail('This group is full for today.', 429);
       const now = Date.now();
       this.sql.exec('INSERT INTO quizzes (date, player, name, quiz_set, picks, marks, opened, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        date, player, name, set, JSON.stringify(earlier?.picks || []), earlier?.marks || 0, earlier ? 0 : now, earlier?.at || now);
+        date, player, name, set, JSON.stringify(earlier?.picks.slice(0, TOTAL) || []), earlier?.marks || 0, earlier ? 0 : now, earlier?.at || now);
       // A score carried in from another group is the same go, already counted there.
       const add = { groups_active: !solo && !today.length ? 1 : 0, players: earlier ? 0 : 1, solo: solo && !earlier ? 1 : 0 };
       this.tell(player, () => (earlier ? this.bank.count(date, add) : this.bank.countPlayer(date, player, add)));
     }
-    return this.state(this.row(date, player), questions);
+    const r = this.row(date, player);
+    if (backed && !r.subject && r.picks.length === TOTAL) {
+      Object.assign(r, { picks: backed.picks, subject: backed.subject, bonus: backed.bonus });
+      this.store(r);
+    }
+    return this.state(r, paper);
+  }
+
+  async back(date, player, subject, elsewhere) {
+    const found = this.row(date, player);
+    if (!found) return fail('This quiz is no longer saved. Refresh the page to start again.', 404);
+    const other = elsewhere.find(e => e.subject);
+    if (other && !found.subject) {
+      return other.picks.length === FULL
+        ? fail('You’ve already played today’s final round. Refresh the page to add it here.', 409)
+        : fail('You’ve already started today’s final round.', 409, { unfinished: other.from });
+    }
+    const paper = await this.bank.paper(found.quiz_set, date);
+    const r = this.row(date, player);
+    if (!r) return fail('This quiz is no longer saved. Refresh the page to start again.', 404);
+    if (r.picks.length === TOTAL && !r.subject) {
+      if (!paper.special?.[subject]) return fail('That subject isn’t on today.');
+      r.subject = subject;
+      r.opened = Date.now();
+      this.store(r);
+      this.tell(player, () => this.bank.count(date, { special: 1 }));
+    }
+    return this.state(r, paper);
   }
 
   // Both are safe to repeat: a retry after a lost reply gets the same state back.
   async step(date, player, i, pick) {
     const found = this.row(date, player);
     if (!found) return fail('This quiz is no longer saved. Refresh the page to start again.', 404);
-    const questions = await this.bank.questions(found.quiz_set);
+    const paper = await this.bank.paper(found.quiz_set, date);
     const r = this.row(date, player);
     if (!r) return fail('This quiz is no longer saved. Refresh the page to start again.', 404);
-    if (r.picks.length === i && i < TOTAL) {
+    const questions = this.asked(r, paper);
+    if (r.picks.length === i && i < questions.length) {
       if (pick === undefined && !r.opened) { r.opened = Date.now(); this.store(r); }
       else if (pick !== undefined && r.opened) this.record(r, questions, Date.now() > r.opened + LIMIT_MS + GRACE_MS ? -1 : pick);
     }
-    return this.state(r, questions);
+    return this.state(r, paper);
   }
 
   // For members. Player ids stay out of it: an id is what lets a phone act as that player.
   scores(date, player) {
     if (!this.about()) return fail('This group no longer exists.', 404);
-    if (this.row(date, player)?.picks.length !== TOTAL) return fail('Finish the quiz to see everyone’s scores.', 403);
+    if (!(this.row(date, player)?.picks.length >= TOTAL)) return fail('Finish the quiz to see everyone’s scores.', 403);
     return {
       name: this.about().name, total: TOTAL,
-      scores: this.sql.exec('SELECT player, name, picks, marks FROM quizzes WHERE date = ? ORDER BY marks DESC, at', date).toArray()
-        .map(q => ({ name: q.name, marks: q.marks, answered: JSON.parse(q.picks).length, you: q.player === player })),
+      scores: this.sql.exec('SELECT player, name, picks, marks, subject, bonus FROM quizzes WHERE date = ? ORDER BY marks + bonus DESC, at', date).toArray()
+        .map(q => ({
+          name: q.name, marks: q.marks, subject: SUBJECTS[q.subject] || null, bonus: q.bonus,
+          answered: Math.min(TOTAL, JSON.parse(q.picks).length), you: q.player === player,
+        })),
     };
   }
 
@@ -266,15 +335,18 @@ export class Group extends DurableObject {
   }
   async results(key) {
     if (!await this.allowed(key)) return null;
-    const quizzes = this.sql.exec('SELECT date, player, name, picks, marks, at FROM quizzes ORDER BY date DESC, marks DESC, at').toArray()
+    const quizzes = this.sql.exec('SELECT date, player, name, picks, marks, subject, bonus, at FROM quizzes ORDER BY date DESC, marks + bonus DESC, at').toArray()
       .map(r => ({ ...r, picks: JSON.parse(r.picks) }));
-    return { name: this.about().name, today: irishDate(), total: TOTAL, quizzes };
+    return { name: this.about().name, today: irishDate(), total: TOTAL, subjects: SUBJECTS, quizzes };
   }
   // Only a day somebody has played, so the key can't be used to read ahead.
   async questionsOn(key, date) {
     if (!await this.allowed(key)) return null;
-    const r = this.sql.exec('SELECT quiz_set FROM quizzes WHERE date = ? LIMIT 1', date).toArray()[0];
-    return { questions: r ? await this.bank.questions(r.quiz_set) : [] };
+    const rows = this.sql.exec('SELECT DISTINCT quiz_set, subject FROM quizzes WHERE date = ?', date).toArray();
+    if (!rows.length) return { questions: [], special: {} };
+    const paper = await this.bank.paper(rows[0].quiz_set, date);
+    const backed = rows.map(r => r.subject).filter(Boolean);     // the rest stay unseen
+    return { questions: paper.questions, special: Object.fromEntries(backed.map(id => [id, paper.special[id]])) };
   }
   async remove(key, date, player) {
     if (!await this.allowed(key)) return null;
@@ -333,14 +405,20 @@ async function api(request, env, url) {
     if (!PLAYER.test(player) || (!solo && !CODE.test(body.g))) return json({ error: 'Invalid request' }, 400);
     const stub = group(solo ? `solo:${player}` : `group:${body.g}`);
     let out;
-    if (route === 'POST start') {
+    // This player's quizzes for a day in the other groups their phone has played in.
+    const elsewhere = async date => {
       const from = [...new Set(Array.isArray(body.from) ? body.from : [])]
         .filter(f => f !== (body.g || '') && (f === '' || CODE.test(f))).slice(0, MAX_FROM);
-      const elsewhere = (await Promise.all(from.map(async f => {
-        const quiz = await group(f ? `group:${f}` : `solo:${player}`).played(irishDate(), player);
+      const quizzes = await Promise.all(from.map(async f => {
+        const quiz = await group(f ? `group:${f}` : `solo:${player}`).played(date, player);
         return quiz && { ...quiz, from: f };
-      }))).filter(Boolean);
-      out = await stub.start(solo, player, cleanText(body.name, 40), elsewhere);
+      }));
+      return quizzes.filter(Boolean);
+    };
+    if (route === 'POST start') out = await stub.start(solo, player, cleanText(body.name, 40), await elsewhere(irishDate()));
+    else if (route === 'POST back') {
+      if (!DATE.test(body.date) || !Object.hasOwn(SUBJECTS, body.subject)) return json({ error: 'Invalid request' }, 400);
+      out = await stub.back(body.date, player, body.subject, await elsewhere(body.date));
     }
     else if (route === 'POST scores') {
       if (solo || !DATE.test(body.date)) return json({ error: 'Invalid request' }, 400);
@@ -348,7 +426,7 @@ async function api(request, env, url) {
     } else if (route === 'POST answer' || route === 'POST next') {
       const { date, i, pick } = body;
       const answering = route === 'POST answer';
-      if (!DATE.test(date) || !Number.isInteger(i) || i < 0 || i >= TOTAL
+      if (!DATE.test(date) || !Number.isInteger(i) || i < 0 || i >= FULL
         || (answering && ![-1, 0, 1, 2, 3].includes(pick))) return json({ error: 'Invalid request' }, 400);
       out = await stub.step(date, player, i, answering ? pick : undefined);
     } else return json({ error: 'Not found' }, 404);

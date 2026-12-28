@@ -1,6 +1,21 @@
 // The parts of the Worker that need nothing from Cloudflare, so tests can load them.
 export const TOTAL = 20;
 
+// The final round: a player who has finished the 20 can back one subject for a
+// few harder questions. Right scores RIGHT, wrong costs WRONG, a pass is nothing.
+export const SPECIAL = 3;
+export const RIGHT = 2;
+export const WRONG = -1;
+export const SUBJECTS = {
+  sport: 'Sport',
+  art: 'Art and books',
+  nature: 'Nature',
+  history: 'History',
+  screen: 'Film and music',
+  science: 'Science and space',
+};
+export const bonusFor = (pick, answer) => (pick === answer ? RIGHT : pick === -1 ? 0 : WRONG);
+
 export const irishDate = (now = Date.now()) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Dublin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 

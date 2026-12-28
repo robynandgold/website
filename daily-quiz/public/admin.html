@@ -143,14 +143,17 @@
       return row;
     }
 
+    const points = e => e.marks + e.bonus;
+
     function dayRow(e, i, rows) {
-      const place = rows.findIndex(o => o.marks === e.marks) + 1;     // equal scores share a place
+      const place = rows.findIndex(o => points(o) === points(e)) + 1;     // equal scores share a place
       const box = el('details', undefined, place === 1 ? 'top' : '');
       const time = new Date(e.at).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Dublin' });
       const done = e.picks.length;
-      const head = line('summary', e.name, done < data.total ? `${done} answered` : time, String(e.marks));
+      const head = line('summary', e.name, done < data.total ? '' : time, String(points(e)));
       head.prepend(el('i', String(place)));
-      head.lastElementChild.append(el('small', ` / ${data.total}`));
+      head.querySelector('strong').append(el('small', done < data.total ? `${done} answered so far`
+        : `${e.marks} out of ${data.total}${e.subject ? `, ${data.subjects[e.subject]} ${e.bonus > 0 ? '+' : ''}${e.bonus}` : ''}`));
       box.append(head);
       const body = el('div');
       const del = el('button', 'Delete this result', 'plain-button');
@@ -161,13 +164,14 @@
         if (!box.open || body.childElementCount) return;
         body.replaceChildren(el('p', 'Loading…', 'muted'));
         try {
-          answers[e.date] ||= (await call('GET', 'questions', { date: e.date })).questions;
+          answers[e.date] ||= await call('GET', 'questions', { date: e.date });
+          const asked = [...answers[e.date].questions, ...(answers[e.date].special[e.subject] || [])];
           const list = el('ol');
           e.picks.forEach((pick, i) => {
-            const item = answers[e.date][i];
+            const item = asked[i];
             const right = pick === item.a;
             const li = el('li', item.q);
-            li.append(el('span', pick === -1 ? 'Ran out of time' : `${LETTERS[pick]}. ${item.o[pick]} (${right ? 'right' : 'wrong'})`, right ? 'ok' : 'no'));
+            li.append(el('span', pick === -1 ? (i < data.total ? 'Ran out of time' : 'Passed') : `${LETTERS[pick]}. ${item.o[pick]} (${right ? 'right' : 'wrong'})`, right ? 'ok' : 'no'));
             if (!right) li.append(el('span', `Answer: ${LETTERS[item.a]}. ${item.o[item.a]}`, 'muted'));
             list.append(li);
           });
@@ -192,7 +196,7 @@
       for (const q of data.quizzes) {
         const id = q.name.toLowerCase();
         const t = totals.get(id) || { name: q.name, points: 0, days: 0 };
-        t.points += q.marks;
+        t.points += points(q);
         t.days += 1;
         totals.set(id, t);
       }
@@ -206,6 +210,7 @@
       try {
         data = await call('GET', 'results');
         const chosen = $('day').value;
+        for (const day of Object.keys(answers)) delete answers[day];
         const played = [...new Set(data.quizzes.map(q => q.date))];
         const days = [...new Set([data.today, ...played])].sort().reverse();
         $('day').replaceChildren(...days.map(d => {

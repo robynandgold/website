@@ -4,6 +4,8 @@
 //
 // <folder> holds one plain file per day, YYYY-MM-DD.json: an array of 20
 // { q, o: [right answer, wrong, wrong, wrong], f: fact shown afterwards }.
+// A day's final round is special-YYYY-MM-DD.json: { subject: [3 questions], … }, with
+// the subjects in lib.js.
 // Keep that folder out of this repo: the repo is public.
 //
 // Each day becomes public/bank/<date>.json, which only the Worker can open. The
@@ -14,17 +16,20 @@ import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 
 import { randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { TOTAL } from '../lib.js';
+import { TOTAL, SPECIAL, SUBJECTS } from '../lib.js';
 
-const DAY = /^(\d{4}-\d\d-\d\d)\.json$/;
+const DAY = /^((?:special-)?\d{4}-\d\d-\d\d)\.json$/;
 const normal = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 
 // Every problem in the folder, as a list of sentences.
 export function problems(days) {
   const found = [];
   const seen = new Map();
-  for (const [date, set] of Object.entries(days)) {
-    if (!Array.isArray(set) || set.length !== TOTAL) { found.push(`${date}: needs ${TOTAL} questions, has ${set?.length}`); continue; }
+  const sets = Object.entries(days).flatMap(([date, set]) => (date.startsWith('special-')
+    ? Object.keys(SUBJECTS).map(id => [`${date} ${id}`, set[id], SPECIAL])
+    : [[date, set, TOTAL]]));
+  for (const [date, set, size] of sets) {
+    if (!Array.isArray(set) || set.length !== size) { found.push(`${date}: needs ${size} questions, has ${set?.length}`); continue; }
     set.forEach((item, i) => {
       const where = `${date} question ${i + 1}`;
       if (!item.q || !item.f || !Array.isArray(item.o) || item.o.length !== 4 || item.o.some(o => typeof o !== 'string' || !o.trim())) {
@@ -74,12 +79,17 @@ export async function build(folder, out, jwk, replace) {
   for (const [date, set] of Object.entries(days)) {
     const file = path.join(out, `${date}.json`);
     if (existsSync(file) && date !== replace) continue;
-    writeFileSync(file, `${JSON.stringify(await encrypt(set.map(shuffle), jwk))}\n`);
+    const shuffled = Array.isArray(set) ? set.map(shuffle)
+      : Object.fromEntries(Object.entries(set).map(([id, questions]) => [id, questions.map(shuffle)]));
+    writeFileSync(file, `${JSON.stringify(await encrypt(shuffled, jwk))}\n`);
     added.push(date);
   }
   const all = readdirSync(out).map(f => DAY.exec(f)?.[1]).filter(Boolean).sort();
-  writeFileSync(path.join(out, 'index.json'), `${JSON.stringify(all)}\n`);
-  return { added, all };
+  const special = all.filter(d => d.startsWith('special-')).map(d => d.slice(8));
+  const general = all.filter(d => !d.startsWith('special-'));
+  writeFileSync(path.join(out, 'index.json'), `${JSON.stringify(general)}\n`);
+  writeFileSync(path.join(out, 'special.json'), `${JSON.stringify(special)}\n`);
+  return { added, general, special };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
@@ -89,7 +99,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (!folder) { console.error('Usage: node tools/bank.mjs <folder> [--public-key file] [--out folder] [--replace date]'); process.exit(1); }
   const jwk = JSON.parse(readFileSync(option('--public-key') || path.join(root, 'tools/public-key.json'), 'utf8'));
   try {
-    const { added, all } = await build(folder, option('--out') || path.join(root, 'public/bank'), jwk, option('--replace'));
-    console.log(`Added ${added.length ? added.join(', ') : 'nothing new'}. Questions run to ${all.at(-1)}.`);
+    const { added, general, special } = await build(folder, option('--out') || path.join(root, 'public/bank'), jwk, option('--replace'));
+    console.log(`Added ${added.length ? added.join(', ') : 'nothing new'}. General questions run to ${general.at(-1)}, final rounds to ${special.at(-1) || 'nowhere yet'}.`);
   } catch (err) { console.error(err.message); process.exit(1); }
 }

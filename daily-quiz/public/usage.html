@@ -61,12 +61,13 @@
         const res = await fetch('/api/usage', { headers: { Authorization: `Bearer ${location.hash.slice(1)}` } });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
-        const none = { players: 0, solo: 0, finished: 0, marks: 0, groups_made: 0, groups_active: 0 };
+        const none = { players: 0, solo: 0, finished: 0, marks: 0, groups_made: 0, groups_active: 0, special: 0 };
         const today = data.days.find(d => d.date === data.today) || none;
         const sum = key => data.days.reduce((n, d) => n + d[key], 0);
         fill($('today'), [
           ['Players', today.players],
           ['Finished all 20', today.finished],
+          ['Took on the final round', today.special],
           ['Playing solo', today.solo],
           ['Groups playing', today.groups_active],
           ['New groups set up', today.groups_made],

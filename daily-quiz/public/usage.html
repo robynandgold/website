@@ -34,7 +34,12 @@
       <dl id="today"></dl>
       <h2>Since counting began</h2>
       <dl id="ever"></dl>
-      <h2>Day by day</h2>
+      <h2>Topics</h2>
+      <table>
+        <thead><tr><th scope="col">Topic</th><th scope="col">Today</th><th scope="col">Ever</th><th scope="col">Finished</th><th scope="col">Average</th></tr></thead>
+        <tbody id="topics"></tbody>
+      </table>
+      <h2>General Knowledge, day by day</h2>
       <table>
         <thead><tr><th scope="col">Day</th><th scope="col">Players</th><th scope="col">Finished</th><th scope="col">Groups playing</th><th scope="col">Average</th></tr></thead>
         <tbody id="days"></tbody>
@@ -61,24 +66,34 @@
         const res = await fetch('/api/usage', { headers: { Authorization: `Bearer ${location.hash.slice(1)}` } });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error || 'Something went wrong. Please try again.');
-        const none = { players: 0, solo: 0, finished: 0, marks: 0, groups_made: 0, groups_active: 0, special: 0 };
+        const none = { players: 0, solo: 0, finished: 0, marks: 0, groups_made: 0, groups_active: 0 };
+        const topics = data.days.filter(d => d.date.length > 10);
+        data.days = data.days.filter(d => d.date.length === 10);
         const today = data.days.find(d => d.date === data.today) || none;
         const sum = key => data.days.reduce((n, d) => n + d[key], 0);
         fill($('today'), [
-          ['Players', today.players],
-          ['Finished all 20', today.finished],
-          ['Took on the final round', today.special],
-          ['Playing solo', today.solo],
-          ['Groups playing', today.groups_active],
+          ['People playing, any quiz', data.peopleToday],
           ['New groups set up', today.groups_made],
-          ['Average score', average(today)],
+          ['Played General Knowledge', today.players],
+          ['Finished it', today.finished],
+          ['Played it solo', today.solo],
+          ['Groups playing it', today.groups_active],
+          ['Average score out of 20', average(today)],
         ]);
         fill($('ever'), [
           ['Different people', data.people],
           ['Played on more than one day', data.returning],
-          ['Quizzes started', sum('players')],
+          ['Quizzes started', sum('players') + topics.reduce((n, d) => n + d.players, 0)],
           ['Groups set up', sum('groups_made')],
         ]);
+        $('topics').replaceChildren(...Object.entries(data.topics).map(([id, { name, total }]) => {
+          const days = topics.filter(d => d.date.slice(11) === id);
+          const all = days.reduce((a, d) => ({ players: a.players + d.players, finished: a.finished + d.finished, marks: a.marks + d.marks }), none);
+          const row = el('tr', '');
+          row.append(el('td', name), el('td', days.find(d => d.date.startsWith(data.today))?.players || 0), el('td', all.players), el('td', all.finished),
+            el('td', all.finished ? `${average(all)} / ${total}` : ''));
+          return row;
+        }));
         $('days').replaceChildren(...data.days.map(d => {
           const row = el('tr', '');
           row.append(el('td', dayName(d.date)), el('td', d.players), el('td', d.finished), el('td', d.groups_active), el('td', d.finished ? average(d) : ''));

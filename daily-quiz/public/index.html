@@ -73,12 +73,6 @@
     .organise p { margin-top: 8px; }
     .organise .button { justify-content: center; width: 100%; margin-top: 18px; }
     #solo { width: 100%; }
-    .round { margin-top: 24px; padding: 22px 20px; background: var(--panel); border: 1px solid var(--gold); border-radius: 16px; }
-    .round h3 { font: 400 1.45rem/1.15 "Young Serif", Georgia, serif; margin: 0; text-wrap: balance; }
-    .round p { margin-top: 8px; }
-    .subjects { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 18px; }
-    .subjects button { padding: 10px 12px; background: var(--gold); color: var(--on-gold); border: 0; font-weight: 600; line-height: 1.25; }
-    #pass { width: 100%; margin-top: 10px; }
 
     #group-scores { margin-top: 28px; }
     #group-scores h3 { font: 400 1.35rem/1.2 "Young Serif", Georgia, serif; margin: 0; overflow-wrap: anywhere; }
@@ -109,15 +103,18 @@
 
     <section id="start">
       <h1 id="title">After Dinner Quiz</h1>
-      <p>Everyone plays the same 20 new questions each day, with 25 seconds for each. Then back your best subject in a final round: right answers score double, wrong ones cost you.</p>
+      <p id="intro">Twenty new questions every day, some of them Irish. Everyone plays the same questions each day, with 25 seconds for each. Every right answer puts a chocolate in the box.</p>
       <div class="organise" id="organise">
         <h2>Play with family or friends</h2>
         <p>Name your group, send everyone the link, and see how they all did.</p>
         <a class="button main-button" href="/admin">Set up your group quiz</a>
         <p class="small" id="yours" hidden>Your groups: </p>
       </div>
+      <nav class="topics" aria-label="Today’s quizzes" hidden>
+        <h3>Pick a quiz</h3>
+        <div></div>
+      </nav>
       <button class="plain-button" id="solo" type="button">Just play on my own</button>
-      <p class="muted">Everyone plays individually, on their own phone. You get one go a day, which counts in every group you join, and the questions change at midnight.</p>
       <form id="begin-form" hidden>
         <label for="name">Your name</label>
         <input id="name" name="name" maxlength="40" autocomplete="given-name" required />
@@ -125,6 +122,7 @@
       </form>
       <p class="error" id="begin-error" role="alert"></p>
       <p class="muted small" id="who-sees" hidden>You’re playing on your own, so nobody else sees your score.</p>
+      <p class="muted small" id="rules">Everyone plays individually, on their own phone. You get one go a day at each quiz, which counts in every group you join, and the questions change at midnight.</p>
     </section>
 
     <section id="play" hidden>
@@ -133,7 +131,6 @@
       <div class="dots" id="dots" aria-hidden="true"></div>
       <h2 id="question" tabindex="-1"></h2>
       <div class="options" id="options"></div>
-      <button class="plain-button" id="pass" type="button" hidden>Pass (no points lost)</button>
       <p class="error" id="trouble" role="alert"></p>
       <div class="feedback" id="feedback" hidden>
         <p id="fact" role="status"></p>
@@ -145,12 +142,6 @@
       <h2 id="verdict" tabindex="-1"></h2>
       <p class="score" id="score"></p>
       <p id="remark"></p>
-      <div class="round" id="round" hidden>
-        <h3>Final round: back your best subject</h3>
-        <p>Three harder questions. Each right answer wins 2 points, each wrong one loses 1, and a pass costs nothing. You only get to pick one, or you can stop here and keep your score.</p>
-        <div class="subjects" id="subjects"></div>
-        <p class="error" id="round-error" role="alert"></p>
-      </div>
       <p class="muted" id="come-back"></p>
       <div id="group-scores" hidden>
         <h3 id="group-title"></h3>
@@ -160,6 +151,10 @@
       </div>
       <div class="actions"><button class="main-button" id="share" type="button">Share my score</button><a class="button plain-button" id="end-organise" href="/admin" hidden>Set up a group quiz</a></div>
       <p class="muted" id="shared" role="status"></p>
+      <nav class="topics" aria-label="More quizzes today" hidden>
+        <h3>Play another quiz today</h3>
+        <div></div>
+      </nav>
       <details>
         <summary>See all the answers</summary>
         <ol id="answers"></ol>
@@ -172,10 +167,10 @@
     const LETTERS = ['A', 'B', 'C', 'D'];
     const LIMIT = 25;
     const NONE = -1;                 // what is recorded when time runs out
-    const TOTAL = 20;
-    const SPECIAL = 3;               // questions in the final round
     const $ = id => document.getElementById(id);
     const group = /^\/g\/([a-z0-9]{8})\/?$/i.exec(location.pathname)?.[1].toLowerCase() || '';
+    const topic = /^[a-z]+$/.exec(new URLSearchParams(location.search).get('topic') || '')?.[0] || '';     // '' is general knowledge
+    let quiz = { name: 'General Knowledge', total: 20 };
     let groupName = '';
     let state = null;                // the server's record of this quiz
     let deadline = 0;
@@ -188,17 +183,20 @@
     const newId = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('');
     const player = recall('adq-player') || newId();
     keep('adq-player', player);
-    const PLAYED = `adq-played-${group || 'solo'}`;
+    // Where this phone played each quiz, and on which day.
+    const playedKey = id => (id ? `adq-played_${id}-` : 'adq-played-');
+    const PLAYED = playedKey(topic) + (group || 'solo');
+    const address = (g, id) => `${g ? `/g/${g}` : '/'}${id ? `?topic=${id}` : ''}`;
     const irishDate = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Dublin', year: 'numeric', month: '2-digit', day: '2-digit' }).format(Date.now());
 
-    // Where else this phone has played today, as group codes ('' for solo).
+    // Where else this phone has played this quiz today, as group codes ('' for solo).
     // Everyone gets the same questions, so one go counts in every group.
     function playedElsewhere() {
       const today = irishDate();
       try {
         return Object.keys(localStorage)
-          .filter(k => k.startsWith('adq-played-') && k !== PLAYED && localStorage.getItem(k) === today)
-          .map(k => k.slice(11)).map(g => (g === 'solo' ? '' : g));
+          .filter(k => k.startsWith(playedKey(topic)) && k !== PLAYED && localStorage.getItem(k) === today)
+          .map(k => k.slice(playedKey(topic).length)).map(g => (g === 'solo' ? '' : g));
       } catch { return []; }
     }
 
@@ -215,7 +213,7 @@
         res = await fetch(`/api/${path}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ ...(group && { g: group }), player, ...body }),
+          body: JSON.stringify({ ...(group && { g: group }), player, ...(topic && { topic }), ...body }),
         });
         data = await res.json();
       } catch { throw new Error('Couldn’t reach the quiz. Check your connection and try again.'); }
@@ -225,7 +223,7 @@
 
     const right = i => state.past[i].pick === state.past[i].a;
 
-    // A box of twenty chocolates, one for each question.
+    // A box of chocolates, one for each question.
     const TOPS = [
       '<path d="M-10-5Q-5-10 0-5T10-5M-10 3Q-5-2 0 3T10 3" class="drizzle"/>',
       '<circle r="5" fill="#d9a877"/>',
@@ -234,10 +232,11 @@
       '<path d="M-9-9L9 9M-9 9L9-9" class="drizzle"/>',
     ];
     function drawBox(showcase) {
+      const height = 28 + Math.ceil(quiz.total / 5) * 66;
       let svg = `<style>.drizzle{fill:none;stroke:#f0dcc0;stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}</style>
-        <rect x="3" y="3" width="354" height="286" rx="16" fill="#eec26b"/>
-        <rect x="11" y="11" width="338" height="270" rx="10" fill="#4b2a1c"/>`;
-      for (let n = 0; n < TOTAL; n++) {
+        <rect x="3" y="3" width="354" height="${height - 6}" rx="16" fill="#eec26b"/>
+        <rect x="11" y="11" width="338" height="${height - 22}" rx="10" fill="#4b2a1c"/>`;
+      for (let n = 0; n < quiz.total; n++) {
         const x = 48 + (n % 5) * 66;
         const y = 47 + Math.floor(n / 5) * 66;
         const played = state && n < state.past.length;
@@ -253,7 +252,7 @@
         }
         svg += '</g>';
       }
-      $('box').innerHTML = `<svg viewBox="0 0 360 292">${svg}</svg>`;
+      $('box').innerHTML = `<svg viewBox="0 0 360 ${height}">${svg}</svg>`;
     }
 
     function show(id) {
@@ -270,14 +269,10 @@
       const at = state.open ? done : done - 1;
       const item = state.open || state.past[at];
       show('play');
-      const final = at >= TOTAL;       // in the final round, which has its own count and dots
-      const first = final ? TOTAL : 0;
-      $('count').textContent = final ? `${state.subject}: ${at - TOTAL + 1} of ${SPECIAL}` : `Question ${at + 1} of ${TOTAL}`;
-      $('tally').textContent = final ? `${state.marks + state.bonus} points` : `${state.marks} right`;
-      $('pass').hidden = !final || !state.open;
-      $('pass').disabled = false;
-      $('dots').replaceChildren(...Array.from({ length: final ? SPECIAL : TOTAL }, (_, n) => n + first).map(i =>
-        el('i', undefined, i < done ? (right(i) ? 'right' : final && state.past[i].pick === NONE ? '' : 'missed') : i === at ? 'now' : '')));
+      $('count').textContent = `Question ${at + 1} of ${state.total}`;
+      $('tally').textContent = `${state.marks} right`;
+      $('dots').replaceChildren(...Array.from({ length: state.total }, (_, i) =>
+        el('i', undefined, i < done ? (right(i) ? 'right' : 'missed') : i === at ? 'now' : '')));
       $('question').textContent = item.q;
       $('options').replaceChildren(...item.o.map((text, i) => {
         const button = el('button', undefined, 'option');
@@ -304,9 +299,8 @@
       };
       mark(item.a, 'right', item.pick === item.a ? 'Correct' : 'Answer');
       if (item.pick !== item.a && item.pick !== NONE) mark(item.pick, 'wrong', 'Your pick');
-      const [yes, none, no] = final ? ['Correct, 2 points.', 'Passed, no points lost.', 'Wrong, 1 point lost.'] : ['Correct.', 'Time’s up.', 'Not this time.'];
-      $('fact').textContent = `${item.pick === item.a ? yes : item.pick === NONE ? none : no} ${item.f}`;
-      $('next').textContent = state.over ? 'See your score' : 'Next question';
+      $('fact').textContent = `${item.pick === item.a ? 'Correct.' : item.pick === NONE ? 'Time’s up.' : 'Not this time.'} ${item.f}`;
+      $('next').textContent = done === state.total ? 'See your score' : 'Next question';
       $('next').disabled = false;
       $('next').focus({ preventScroll: true });
       $('next').scrollIntoView({ block: 'nearest' });
@@ -325,7 +319,6 @@
       busy = true;
       clearInterval(ticker);
       $('trouble').textContent = '';
-      $('pass').disabled = true;
       for (const b of $('options').children) {
         b.disabled = true;
         b.classList.toggle('picked', Number(b.dataset.i) === pick);
@@ -345,7 +338,7 @@
 
     async function next() {
       if (busy) return;
-      if (state.over) return finish();
+      if (state.past.length === state.total) return finish();
       busy = true;
       $('next').disabled = true;
       $('trouble').textContent = '';
@@ -357,69 +350,62 @@
     function finish() {
       const s = state.marks;
       const [title, remark] =
-        s === TOTAL ? ['A full box', 'Twenty out of twenty. You don’t have to share.']
-        : s >= 16 ? ['Hardly a gap in the box', 'That is a seriously good score.']
-        : s >= 11 ? ['More than half full', 'A solid evening’s work.']
-        : s >= 6 ? ['Somebody got here first', 'A few good ones in there, and new questions tomorrow.']
+        s === state.total ? ['A full box', 'Every single one right. You don’t have to share.']
+        : s >= state.total * .8 ? ['Hardly a gap in the box', 'That is a seriously good score.']
+        : s >= state.total * .55 ? ['More than half full', 'A solid evening’s work.']
+        : s >= state.total * .3 ? ['Somebody got here first', 'A few good ones in there, and new questions tomorrow.']
         : ['Mostly wrappers', 'Everyone has a day like this. New questions tomorrow.'];
       show('end');
       drawBox(false);
       $('verdict').textContent = title;
-      $('score').textContent = `${state.name}: ${s} out of ${TOTAL}`;
+      $('score').textContent = `${state.name}: ${s} out of ${state.total}${topic ? ` in ${quiz.name}` : ''}`;
       $('remark').textContent = remark;
-      if (state.subject) {
-        const won = state.bonus;
-        $('verdict').textContent = won === 6 ? 'You backed yourself, and you were right' : won > 0 ? 'The gamble paid off' : won === 0 ? 'All square' : 'You could have stopped at twenty';
-        $('score').textContent = `${state.name}: ${s + won} points`;
-        $('remark').textContent = `${s} out of ${TOTAL}, then ${won > 0 ? `${won} won` : won < 0 ? `${-won} lost` : 'nothing won or lost'} on ${state.subject}.`;
-      }
-      $('round').hidden = !state.subjects;
-      $('round-error').textContent = '';
-      $('subjects').replaceChildren(...(state.subjects || []).map(({ id, name }) => {
-        const button = el('button', name);
-        button.type = 'button';
-        button.addEventListener('click', () => back(id));
-        return button;
-      }));
       $('end-organise').hidden = Boolean(group);
-      $('come-back').textContent = `${group ? `Your score is saved. ` : ''}The next 20 questions arrive at midnight.`;
+      $('come-back').textContent = `${group ? `Your score is saved. ` : ''}New questions arrive at midnight.`;
       $('answers').replaceChildren(...state.past.map((item, i) => {
         const li = el('li', item.q);
         li.append(el('strong', item.o[item.a]));
-        if (!right(i)) li.append(el('span', item.pick === NONE ? (i < TOTAL ? 'You ran out of time' : 'You passed') : `You said ${item.o[item.pick]}`, 'muted'));
+        if (!right(i)) li.append(el('span', item.pick === NONE ? 'You ran out of time' : `You said ${item.o[item.pick]}`, 'muted'));
         return li;
       }));
       window.scrollTo(0, 0);
       $('verdict').focus({ preventScroll: true });
+      drawTopics();
       loadScores();
     }
 
-    async function back(subject) {
-      if (busy) return;
-      busy = true;
-      for (const b of $('subjects').children) b.disabled = true;
-      try { draw(await post('back', { date: state.date, subject, from: playedElsewhere() })); }
-      catch (err) {
-        showProblem(err, $('round-error'));
-        for (const b of $('subjects').children) b.disabled = false;
-      } finally { busy = false; }
+    const titleScores = () => { $('group-title').textContent = `${groupName || 'Your group'}: ${quiz.name} scores`; };
+
+    // Links to today's other quizzes, on the first screen (with this one marked) and the last.
+    let quizzes = [];
+    function drawTopics() {
+      for (const nav of document.querySelectorAll('.topics')) {
+        nav.hidden = quizzes.length < 2;
+        nav.lastElementChild.replaceChildren(...quizzes.filter(q => q.id !== topic || nav.closest('#start')).map(q => {
+          const a = el('a', undefined, 'button plain-button');
+          a.href = address(group, q.id);
+          if (q.id === topic) a.setAttribute('aria-current', 'page');
+          const played = recall(playedKey(q.id) + (group || 'solo')) === irishDate();
+          a.append(el('strong', q.name), el('span', played ? 'Played today' : `${q.total} questions`));
+          return a;
+        }));
+      }
     }
 
-    // The group's scores for the day. The server only gives them to somebody who has finished.
+    // The group's scores for this quiz. The server only gives them to somebody who has finished.
     async function loadScores() {
       if (!group || $('end').hidden) return;
       $('group-scores').hidden = false;
-      $('group-title').textContent = `${groupName || 'Your group'}: scores for this quiz`;
+      titleScores();
       try {
         const { scores, total } = await post('scores', { date: state.date });
         $('scores').replaceChildren(...scores.map(e => {
-          const points = o => o.marks + o.bonus;
-          const place = scores.findIndex(o => points(o) === points(e)) + 1;     // equal scores share a place
+          const place = scores.findIndex(o => o.marks === e.marks) + 1;     // equal scores share a place
           const row = el('div', undefined, place === 1 ? 'line top' : 'line');
-          const who = el('strong', e.you ? `${e.name} (you)` : e.name);
-          who.append(el('small', e.answered < total ? `${e.answered} answered so far`
-            : `${e.marks} out of ${total}${e.subject ? `, ${e.subject} ${e.bonus > 0 ? '+' : ''}${e.bonus}` : ''}`));
-          row.append(el('i', String(place)), who, el('b', String(points(e))));
+          const marks = el('b', String(e.marks));
+          marks.append(el('small', ` / ${total}`));
+          row.append(el('i', String(place)), el('strong', e.you ? `${e.name} (you)` : e.name),
+            el('span', e.answered < total ? `${e.answered} answered` : ''), marks);
           return row;
         }));
         $('scores-note').textContent = scores.length > 1 ? '' : 'You’re the first to play. Open this link again later to see how everyone else did.';
@@ -427,21 +413,21 @@
       $('scores').hidden = !$('scores').childElementCount;
     }
 
-    function showProblem(err, where = $('begin-error')) {
-      where.textContent = err.message;
+    function showProblem(err) {
+      $('begin-error').textContent = err.message;
       if (err.unfinished === undefined) return;
       const a = el('a', 'Go back and finish it');
-      a.href = err.unfinished ? `/g/${err.unfinished}` : '/';
-      where.append(' ', a, '.');
+      a.href = address(err.unfinished, topic);
+      $('begin-error').append(' ', a, '.');
     }
 
     // Starting again on the same day picks up where this phone left off.
     async function begin(name) {
       const got = await post('start', { name, from: playedElsewhere() });
-      keep(PLAYED, got.date);
+      keep(PLAYED, got.date.slice(0, 10));
       keep('adq-name', got.name);
       draw(got);
-      if (got.over) finish();
+      if (got.past.length === got.total) finish();
     }
 
     $('begin-form').addEventListener('submit', async e => {
@@ -458,11 +444,10 @@
       if (button && !button.disabled) answer(Number(button.dataset.i));
     });
     $('next').addEventListener('click', next);
-    $('pass').addEventListener('click', () => answer(NONE));
     $('refresh').addEventListener('click', loadScores);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) loadScores(); });
     $('share').addEventListener('click', async () => {
-      const text = `I got ${state.subject ? `${state.marks + state.bonus} points, with ${state.subject} as my final round,` : `${state.marks} out of ${TOTAL}`} in today’s After Dinner Quiz. Can you beat it? ${location.origin}${group ? `/g/${group}` : ''}`;
+      const text = `I got ${state.marks} out of ${state.total} in today’s ${topic ? `${quiz.name} quiz on ` : ''}After Dinner Quiz. Can you beat it? ${location.origin}${group || topic ? address(group, topic) : ''}`;
       try {
         if (navigator.share) { await navigator.share({ text }); return; }
         await navigator.clipboard.writeText(text);
@@ -472,7 +457,7 @@
       }
     });
 
-    drawBox(true);
+    if (!topic) drawBox(true);
     $('name').value = recall('adq-name') || '';
     const showForm = () => {
       $('solo').hidden = true;
@@ -482,15 +467,15 @@
     const before = playedElsewhere().length > 0;
     $('solo').addEventListener('click', () => {
       // They have a score for today already, so there is nothing to type.
-      if (before && $('name').value) { begin($('name').value).catch(err => showProblem(err)); return; }
+      if (before && $('name').value) { begin($('name').value).catch(showProblem); return; }
       showForm();
       $('name').focus();
     });
     if (before) {
       $('solo').textContent = 'See my score for today';
-      $('begin').textContent = 'Add today’s score to this group';
+      $('begin').textContent = group ? 'Add today’s score to this group' : 'See my score for today';
     }
-    if (!group) {
+    if (!group && !topic) {
       let mine = [];
       try { mine = JSON.parse(recall('adq-groups')) || []; } catch {}
       $('yours').hidden = !mine.length;
@@ -500,9 +485,11 @@
         $('yours').append(i ? ', ' : '', a);
       });
     }
-    if (group) {
+    if (group || topic) {
       $('organise').hidden = true;
       showForm();
+    }
+    if (group) {
       $('who-sees').textContent = before
         ? 'You’ve already played today, so that score counts here too. Others in this group who finish can see your name and score, and whoever runs it can see your answers too.'
         : 'Others in this group who finish can see your name and score. Whoever runs it can see your answers too.';
@@ -511,12 +498,31 @@
         if (res.status === 404) { $('begin-form').hidden = true; $('who-sees').hidden = true; $('begin-error').textContent = data.error; }
         if (!res.ok) return;
         groupName = data.name;
-        $('title').textContent = groupName;
-        document.title = `${groupName} · After Dinner Quiz`;
-        if (!$('end').hidden) $('group-title').textContent = `${groupName}: scores for this quiz`;
+        if (!topic) $('title').textContent = groupName;
+        if (!topic) document.title = `${groupName} · After Dinner Quiz`;
+        titleScores();
       }).catch(() => {});
     }
-    if (recall(PLAYED) === irishDate()) begin(recall('adq-name') || '').catch(err => showProblem(err));
+    const resume = () => { if (recall(PLAYED) === irishDate()) begin(recall('adq-name') || '').catch(showProblem); };
+    if (topic) {
+      $('title').textContent = '';
+      $('intro').textContent = '';
+    } else resume();
+    fetch('/api/topics').then(res => res.json()).then(({ general, topics }) => {
+      quizzes = [{ id: '', ...general }, ...topics];
+      const chosen = quizzes.find(q => q.id === topic);
+      if (!chosen) { location.replace(address(group, '')); return; }
+      quiz = chosen;
+      drawTopics();
+      if (!topic) return;
+      drawBox(true);
+      $('title').textContent = quiz.name;
+      $('intro').textContent = `${quiz.total} new questions every day, with 25 seconds for each. Everyone plays the same ones.`;
+      document.title = `${quiz.name} · After Dinner Quiz`;
+      resume();
+    }).catch(() => {
+      if (topic) $('begin-error').textContent = 'Couldn’t reach the quiz. Check your connection and refresh the page.';
+    });
   }
   </script>
 </body>

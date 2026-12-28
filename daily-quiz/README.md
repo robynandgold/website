@@ -1,7 +1,7 @@
 # After Dinner Quiz
 
-https://afterdinnerquiz.com: 20 new questions a day, changing at midnight Irish
-time, and private results for whoever sets up a group. It is a Worker of its own
+https://afterdinnerquiz.com: 20 new general knowledge questions a day, changing
+at midnight Irish time, a shorter daily quiz on each of a few topics, and private results for whoever sets up a group. It is a Worker of its own
 (`after-dinner-quiz`) with its own storage, and shares nothing with the shop.
 
 - **Players** open `/g/<code>`, type a name and get one go a day.
@@ -14,16 +14,11 @@ time, and private results for whoever sets up a group. It is a Worker of its own
 - **The owner** sees totals at `/usage#<key>`: players, finishes and groups per day,
   with no names. Its key is only in the project's files; the hash is in `worker.js`.
 
-## The final round
-
-After the 20, a player can back one of the subjects in `lib.js` for three harder
-questions: 2 points for a right answer, 1 lost for a wrong one, nothing for a pass.
-It is offered only on days that have a `special-<date>` file.
-
 ## Adding questions
 
 This repo is public, so questions are committed encrypted and only the Worker can
-read them. Write each day as a plain `YYYY-MM-DD.json` **outside the repo** (the
+read them. Write each quiz as a plain `YYYY-MM-DD.json`, or `YYYY-MM-DD-<topic>.json`
+for a topic, **outside the repo** (the
 format is at the top of `tools/bank.mjs`; the right answer goes first), then:
 
 ```bash
@@ -31,7 +26,10 @@ node tools/bank.mjs <folder>
 ```
 
 It checks every day in the folder, skips those already published, and rewrites
-`public/bank/`. If a day has no questions, an earlier set is played again.
+`public/bank/`. If a quiz has no questions for a day, an earlier set is played again.
+
+To add a topic, put it in `TOPICS` in `lib.js` and publish its first set. It appears
+on the day of that set.
 
 `tools/public-key.json` is the Worker's public key. The private key was made
 inside the Worker's storage and has never left it. If that storage is ever wiped,

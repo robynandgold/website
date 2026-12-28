@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { SUBJECTS, bonusFor, irishDate, pickSet, cleanText, groupCode } from '../lib.js';
+import { QUIZ, TOPICS, irishDate, pickSet, cleanText, groupCode } from '../lib.js';
 import { problems, shuffle, encrypt } from '../tools/bank.mjs';
 
 const question = n => ({ q: `Question ${n}?`, o: ['Right', 'Wrong one', 'Wrong two', 'Wrong three'], f: 'A fact.' });
@@ -23,6 +23,16 @@ test('each day plays its own set, and earlier sets come round if questions run o
   assert.throws(() => pickSet(dates, '2026-12-31'), /No questions/, 'a future set is never played early');
 });
 
+test('each topic keeps to its own sets', () => {
+  const sets = ['2027-01-01', '2027-01-01-sport', '2027-01-02', '2027-01-02-art'];
+  assert.equal(pickSet(sets, '2027-01-01-sport'), '2027-01-01-sport');
+  assert.equal(pickSet(sets, '2027-01-05-sport'), '2027-01-01-sport');
+  assert.ok(['2027-01-01', '2027-01-02'].includes(pickSet(sets, '2027-01-05')), 'general knowledge never repeats a topic');
+  assert.throws(() => pickSet(sets, '2027-01-01-art'), /No questions/);
+  assert.ok(QUIZ.test('2027-01-01') && Object.keys(TOPICS).every(t => QUIZ.test(`2027-01-01-${t}`)));
+  assert.ok(!QUIZ.test('2027-01-01-cheese') && !QUIZ.test('2027-01-01-'));
+});
+
 test('names are tidied and long ones refused', () => {
   assert.equal(cleanText('  Mary \n  Kate ', 40), 'Mary Kate');
   assert.equal(cleanText('x'.repeat(41), 40), '');
@@ -33,20 +43,11 @@ test('names are tidied and long ones refused', () => {
 test('the question check catches mistakes', () => {
   assert.deepEqual(problems({ '2027-01-01': day(), '2027-01-02': day(20) }), []);
   assert.match(problems({ d: day().slice(1) })[0], /needs 20/);
+  assert.deepEqual(problems({ '2027-01-01-sport': day().slice(10) }), []);
+  assert.match(problems({ '2027-01-01-sport': day() })[0], /needs 10/);
   assert.match(problems({ a: day(), b: day() })[0], /same question/);
   const twin = day(); twin[0].o[3] = 'right';
   assert.match(problems({ d: twin })[0], /two options/);
-});
-
-test('a final round needs three questions in every subject, none used before', () => {
-  const round = Object.fromEntries(Object.keys(SUBJECTS).map((id, n) => [id, [0, 1, 2].map(i => question(100 + n * 3 + i))]));
-  assert.deepEqual(problems({ '2027-01-01': day(), 'special-2027-01-01': round }), []);
-  assert.match(problems({ d: { ...round }, 'special-2027-01-01': { ...round, sport: [] } }).join(), /sport: needs 3/);
-  assert.match(problems({ '2027-01-01': day(100), 'special-2027-01-01': round })[0], /same question/);
-});
-
-test('the final round pays two, costs one, and a pass is free', () => {
-  assert.deepEqual([bonusFor(2, 2), bonusFor(1, 2), bonusFor(-1, 2)], [2, -1, 0]);
 });
 
 test('shuffling keeps the right answer marked, wherever it lands', () => {
@@ -71,8 +72,7 @@ test('an encrypted day opens only with the private key', async () => {
 
 test('the published questions are encrypted, and the index lists exactly them', { skip: !existsSync(new URL('../public/bank/index.json', import.meta.url)) }, () => {
   const bank = new URL('../public/bank/', import.meta.url);
-  const files = readdirSync(bank).filter(f => /\d\.json$/.test(f)).map(f => f.replace('.json', '')).sort();
-  const listed = name => JSON.parse(readFileSync(new URL(`${name}.json`, bank), 'utf8'));
-  assert.deepEqual([...listed('index'), ...listed('special').map(d => `special-${d}`)], files);
-  for (const f of files) assert.deepEqual(Object.keys(listed(f)), ['key', 'iv', 'data'], f);
+  const files = readdirSync(bank).filter(f => f !== 'index.json').map(f => f.replace('.json', '')).sort();
+  assert.deepEqual(JSON.parse(readFileSync(new URL('index.json', bank), 'utf8')), files);
+  for (const f of files) assert.deepEqual(Object.keys(JSON.parse(readFileSync(new URL(`${f}.json`, bank), 'utf8'))), ['key', 'iv', 'data'], f);
 });

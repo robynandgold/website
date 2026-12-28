@@ -24,9 +24,14 @@ try {
   const { data } = await call('POST', 'answer', { body: { g, player, date: started.date, i: 0, pick: 0 } });
   assert.equal(data.past.length, 1);
   assert.equal((await call('POST', 'scores', { body: { g, player, date: started.date } })).status, 403, 'scores wait until the quiz is finished');
-  assert.equal((await call('POST', 'back', { body: { g, player, date: started.date, subject: 'sport' } })).data.subject, null, 'the final round waits for the 20');
   const unfinished = await call('POST', 'start', { body: { player, name: 'Robot', from: [g] } });
   assert.equal(unfinished.data.unfinished, g, 'a quiz under way must be finished before it counts elsewhere');
+  for (const { id, total } of (await call('GET', 'topics')).data.topics) {
+    const topic = (await call('POST', 'start', { body: { g, player, name: 'Robot', topic: id } })).data;
+    assert.equal(topic.date, `${started.date}-${id}`);
+    assert.equal(topic.total, total);
+    assert.equal(topic.repeat, false, `${id} has questions of its own today`);
+  }
   assert.equal((await call('GET', `results?g=${g}`)).status, 401, 'results need the key');
   assert.equal((await call('GET', `results?g=${g}`, { key })).data.quizzes[0].name, 'Robot');
 } finally {

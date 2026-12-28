@@ -16,6 +16,7 @@
     main { width: 100%; max-width: 680px; margin: 0 auto; padding: 32px 20px 56px; }
     h1 { font-size: clamp(2rem, 8vw, 2.8rem); overflow-wrap: anywhere; }
     h2 { font-size: 1.35rem; }
+    h3 { margin: 24px 0 0; font-size: 1.1rem; }
     section { margin-top: 32px; }
     .link { display: block; margin-top: 10px; padding: 14px 16px; background: var(--panel); border-radius: 12px; overflow-wrap: anywhere; }
     .actions { margin-top: 14px; }
@@ -37,7 +38,7 @@
   <main>
     <div id="create" hidden>
       <h1>Set up a quiz group</h1>
-      <p>You get a link to send to everyone, and a private link that shows you how they did. The same 20 questions go to everybody, with a new set every day.</p>
+      <p>You get a link to send to everyone, and a private link that shows you how they did. Everybody gets the same questions, with a new set every day: 20 on general knowledge, and shorter quizzes on topics such as sport.</p>
       <form id="create-form">
         <label for="group-name">Group name</label>
         <input id="group-name" maxlength="50" placeholder="The Murphys" required />
@@ -61,13 +62,13 @@
             <select id="day" aria-label="Day"></select>
             <button class="plain-button" id="refresh" type="button">Refresh</button>
           </div>
-          <div class="list scores" id="day-list"></div>
           <p class="muted" id="day-note"></p>
+          <div id="day-list"></div>
         </section>
         <section id="overall" hidden>
           <h2>All days together</h2>
           <p class="muted">Total points, with members matched by the name they typed.</p>
-          <div class="list" id="overall-list"></div>
+          <div id="overall-list"></div>
         </section>
         <section id="invite-section">
           <h2>Send this to your members</h2>
@@ -92,7 +93,7 @@
     const LETTERS = ['A', 'B', 'C', 'D'];
     const $ = id => document.getElementById(id);
     const [, code, key] = /^#([a-z0-9]{8})\.([a-f0-9]{32})$/.exec(location.hash) || [];
-    const answers = {};      // questions by day, fetched when a name is opened
+    const answers = {};      // questions by quiz, fetched when a name is opened
     let data;
 
     // Names come from whoever has the link, so everything is set as text.
@@ -143,17 +144,30 @@
       return row;
     }
 
-    const points = e => e.marks + e.bonus;
+    // A quiz is its day, plus the topic if it has one: 2027-01-01-sport.
+    const dayOf = q => q.date.slice(0, 10);
+    const topicOf = q => q.date.slice(11);
+    const quizName = topic => (data.topics[topic] || data.general).name;
+    // One list for each quiz that has been played, general knowledge first.
+    function lists(quizzes, cls, draw) {
+      const order = ['', ...Object.keys(data.topics)];
+      return order.map(topic => [topic, quizzes.filter(q => topicOf(q) === topic)]).filter(([, rows]) => rows.length)
+        .flatMap(([topic, rows]) => {
+          const list = el('div', undefined, cls);
+          list.append(...draw(rows));
+          return [el('h3', quizName(topic)), list];
+        });
+    }
 
     function dayRow(e, i, rows) {
-      const place = rows.findIndex(o => points(o) === points(e)) + 1;     // equal scores share a place
+      const { total } = data.topics[topicOf(e)] || data.general;
+      const place = rows.findIndex(o => o.marks === e.marks) + 1;     // equal scores share a place
       const box = el('details', undefined, place === 1 ? 'top' : '');
       const time = new Date(e.at).toLocaleTimeString('en-IE', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Dublin' });
       const done = e.picks.length;
-      const head = line('summary', e.name, done < data.total ? '' : time, String(points(e)));
+      const head = line('summary', e.name, done < total ? `${done} answered` : time, String(e.marks));
       head.prepend(el('i', String(place)));
-      head.querySelector('strong').append(el('small', done < data.total ? `${done} answered so far`
-        : `${e.marks} out of ${data.total}${e.subject ? `, ${data.subjects[e.subject]} ${e.bonus > 0 ? '+' : ''}${e.bonus}` : ''}`));
+      head.lastElementChild.append(el('small', ` / ${total}`));
       box.append(head);
       const body = el('div');
       const del = el('button', 'Delete this result', 'plain-button');
@@ -164,14 +178,13 @@
         if (!box.open || body.childElementCount) return;
         body.replaceChildren(el('p', 'Loading…', 'muted'));
         try {
-          answers[e.date] ||= await call('GET', 'questions', { date: e.date });
-          const asked = [...answers[e.date].questions, ...(answers[e.date].special[e.subject] || [])];
+          answers[e.date] ||= (await call('GET', 'questions', { date: e.date })).questions;
           const list = el('ol');
           e.picks.forEach((pick, i) => {
-            const item = asked[i];
+            const item = answers[e.date][i];
             const right = pick === item.a;
             const li = el('li', item.q);
-            li.append(el('span', pick === -1 ? (i < data.total ? 'Ran out of time' : 'Passed') : `${LETTERS[pick]}. ${item.o[pick]} (${right ? 'right' : 'wrong'})`, right ? 'ok' : 'no'));
+            li.append(el('span', pick === -1 ? 'Ran out of time' : `${LETTERS[pick]}. ${item.o[pick]} (${right ? 'right' : 'wrong'})`, right ? 'ok' : 'no'));
             if (!right) li.append(el('span', `Answer: ${LETTERS[item.a]}. ${item.o[item.a]}`, 'muted'));
             list.append(li);
           });
@@ -183,26 +196,30 @@
 
     function drawDay() {
       const date = $('day').value;
-      const rows = data.quizzes.filter(q => q.date === date);
+      const rows = data.quizzes.filter(q => dayOf(q) === date);
+      const people = new Set(rows.map(q => q.player)).size;
       $('day-note').textContent = rows.length
-        ? `${rows.length} ${rows.length === 1 ? 'person has' : 'people have'} played. Tap a name to see their answers, but play first or it will spoil the quiz.`
+        ? `${people} ${people === 1 ? 'person has' : 'people have'} played. Tap a name to see their answers, but play first or it will spoil the quiz.`
         : 'Nobody has played yet today.';
       $('day-list').hidden = !rows.length;
-      $('day-list').replaceChildren(...rows.map(dayRow));
+      $('day-list').replaceChildren(...lists(rows, 'list scores', quiz => quiz.map(dayRow)));
     }
 
-    function drawOverall(days) {
+    function totalRows(quizzes) {
       const totals = new Map();
-      for (const q of data.quizzes) {
+      for (const q of quizzes) {
         const id = q.name.toLowerCase();
         const t = totals.get(id) || { name: q.name, points: 0, days: 0 };
-        t.points += points(q);
+        t.points += q.marks;
         t.days += 1;
         totals.set(id, t);
       }
+      return [...totals.values()].sort((a, b) => b.points - a.points || a.days - b.days)
+        .map(t => line('div', t.name, `${t.days} ${t.days === 1 ? 'day' : 'days'}, average ${(t.points / t.days).toFixed(1)}`, String(t.points)));
+    }
+    function drawOverall(days) {
       $('overall').hidden = days.length < 2;
-      $('overall-list').replaceChildren(...[...totals.values()].sort((a, b) => b.points - a.points || a.days - b.days)
-        .map(t => line('div', t.name, `${t.days} ${t.days === 1 ? 'day' : 'days'}, average ${(t.points / t.days).toFixed(1)}`, String(t.points))));
+      $('overall-list').replaceChildren(...lists(data.quizzes, 'list', totalRows));
     }
 
     async function load() {
@@ -210,8 +227,7 @@
       try {
         data = await call('GET', 'results');
         const chosen = $('day').value;
-        for (const day of Object.keys(answers)) delete answers[day];
-        const played = [...new Set(data.quizzes.map(q => q.date))];
+        const played = [...new Set(data.quizzes.map(dayOf))];
         const days = [...new Set([data.today, ...played])].sort().reverse();
         $('day').replaceChildren(...days.map(d => {
           const option = el('option', d === data.today ? `Today (${dayName(d)})` : dayName(d));

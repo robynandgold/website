@@ -4,20 +4,18 @@
 //
 // <folder> holds one plain file per quiz: YYYY-MM-DD.json for general knowledge (20
 // questions) and YYYY-MM-DD-<topic>.json for each topic in lib.js (10). Each is an
-// array of { q, a: answer, ok: [other ways to put it], no: [near misses], f: fact shown
-// afterwards }; ok and no can be left out. isRight() in lib.js marks what is typed.
-// Sets before TYPED_FROM have o: [right answer, wrong, wrong, wrong] in place of a.
+// array of { q, o: [right answer, wrong, wrong, wrong], f: fact shown afterwards }.
 // Keep that folder out of this repo: the repo is public.
 //
 // Each quiz becomes public/bank/<same name>.json, which only the Worker can open. The
-// options, if any, are put in a random order here. A quiz that is already encrypted is left
-// alone, because saved answers were marked against it; --replace redoes those named, and
+// options are put in a random order here. A quiz that is already encrypted is left
+// alone, because saved answers are option positions; --replace redoes those named, and
 // is only safe before anyone has played them.
 import { readFileSync, writeFileSync, readdirSync, existsSync, mkdirSync } from 'node:fs';
 import { randomInt } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { TYPED_FROM, plain, QUIZ, aboutQuiz, topicOf } from '../lib.js';
+import { QUIZ, aboutQuiz, topicOf } from '../lib.js';
 
 const quizIn = file => (file.endsWith('.json') && QUIZ.test(file.slice(0, -5)) ? file.slice(0, -5) : undefined);
 const normal = s => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
@@ -31,32 +29,21 @@ export function problems(days) {
     if (!Array.isArray(set) || set.length !== total) { found.push(`${date}: needs ${total} questions, has ${set?.length}`); continue; }
     set.forEach((item, i) => {
       const where = `${date} question ${i + 1}`;
-      const same = seen.get(normal(item.q || ''));
-      if (same) found.push(`${where}: same question as ${same}`);
-      seen.set(normal(item.q || ''), where);
-      if (/[–—]/.test(JSON.stringify(item))) found.push(`${where}: has a long dash`);
-      if (date >= TYPED_FROM) {
-        const strings = list => list === undefined || (Array.isArray(list) && list.every(s => typeof s === 'string' && plain(s)));
-        if (!item.q || !item.f || item.o || typeof item.a !== 'string' || !plain(item.a) || !strings(item.ok) || !strings(item.no)) {
-          found.push(`${where}: needs q, a and f, with any ok and no as lists`);
-        } else {
-          if (` ${plain(item.q)} `.includes(` ${plain(item.a)} `)) found.push(`${where}: gives away its answer`);
-          if (/which of the(se|m)\b/i.test(item.q)) found.push(`${where}: needs options to make sense`);
-        }
-        return;
-      }
       if (!item.q || !item.f || !Array.isArray(item.o) || item.o.length !== 4 || item.o.some(o => typeof o !== 'string' || !o.trim())) {
         found.push(`${where}: needs q, f and four options`);
         return;
       }
       if (new Set(item.o.map(normal)).size !== 4) found.push(`${where}: two options are the same`);
+      if (/[–—]/.test(item.q + item.f + item.o.join(''))) found.push(`${where}: has a long dash`);
+      const same = seen.get(normal(item.q));
+      if (same) found.push(`${where}: same question as ${same}`);
+      seen.set(normal(item.q), where);
     });
   }
   return found;
 }
 
 export function shuffle(item) {
-  if (!item.o) return item;
   const o = [...item.o];
   for (let i = o.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);

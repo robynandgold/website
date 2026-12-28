@@ -9,7 +9,7 @@
 //                        codes, or '' for solo), so one go counts in every group
 //                        In the calls below, `date` is the quiz: 2027-01-01, or
 //                        2027-01-01-sport for a topic.
-//   POST   /api/answer   { g?, player, date, i, pick }   the answer as typed, or -1 for none
+//   POST   /api/answer   { g?, player, date, i, pick }
 //   POST   /api/next     { g?, player, date, i }   open question i
 //   POST   /api/scores   { g, player, date }       the quiz's names and scores, once this player has finished
 //   GET    /api/results?g=code                     every member's quizzes (needs the key)
@@ -24,8 +24,9 @@
 // here too, so the answers are never in the page for a player to find. This repo
 // is public, so the question files are encrypted: see tools/bank.mjs.
 import { DurableObject } from 'cloudflare:workers';
-import { TYPED_FROM, secondsFor, isRight, GENERAL, TOPICS, QUIZ, quizId, topicOf, aboutQuiz, irishDate, pickSet, cleanText, groupCode, sha256 } from './lib.js';
+import { GENERAL, TOPICS, QUIZ, quizId, topicOf, aboutQuiz, irishDate, pickSet, cleanText, groupCode, sha256 } from './lib.js';
 
+const LIMIT_MS = 25_000;
 const GRACE_MS = 3_000;          // a tap in the last second still has to travel
 const PLAYERS_PER_DAY = 300;     // in one group
 const GROUPS_PER_DAY = 300;      // across the site
@@ -162,8 +163,7 @@ export class Group extends DurableObject {
       date TEXT NOT NULL,               -- the quiz: its day, plus the topic if it has one
       player TEXT NOT NULL, name TEXT NOT NULL,
       quiz_set TEXT NOT NULL,           -- the quiz the questions were written for
-      picks TEXT NOT NULL,              -- answers so far: [what was typed, 1 if right], or -1 for
-                                        -- none; before TYPED_FROM, option positions
+      picks TEXT NOT NULL,              -- option positions so far, -1 for out of time
       marks INTEGER NOT NULL,           -- how many are right
       opened INTEGER NOT NULL,          -- when the latest question was shown
       at INTEGER NOT NULL,
@@ -196,12 +196,8 @@ export class Group extends DurableObject {
   // The question on screen: the latest answered one until the next is opened.
   // `opened` is 0 while the player is reading an answer.
   record(r, questions, pick) {
-    const question = questions[r.picks.length];
-    const typed = !question.o;
-    const right = typed ? typeof pick === 'string' && isRight(question, pick) : pick === question.a;
-    if (right) r.marks += 1;
-    if (typed) r.picks.push(typeof pick === 'string' && pick ? [pick, Number(right)] : -1);
-    else r.picks.push(Number.isInteger(pick) ? pick : -1);
+    if (questions[r.picks.length].a === pick) r.marks += 1;
+    r.picks.push(pick);
     r.opened = 0;
     this.store(r);
     if (r.picks.length === questions.length) this.tell(r.player, () => this.bank.count(r.date, { finished: 1, marks: r.marks }));
@@ -215,20 +211,14 @@ export class Group extends DurableObject {
       JSON.stringify(r.picks), r.marks, r.opened, r.date, r.player);
   }
 
-  late(r, questions) {
-    return r.opened && Date.now() > r.opened + secondsFor(questions[r.picks.length]) * 1000 + GRACE_MS;
-  }
   state(r, questions) {
-    if (this.late(r, questions)) this.record(r, questions, -1);
+    const now = Date.now();
+    if (r.opened && now > r.opened + LIMIT_MS + GRACE_MS) this.record(r, questions, -1);
     const done = r.picks.length;
-    const past = questions.slice(0, done).map((q, i) => ({
-      q: q.q, o: q.o, a: q.a, f: q.f, pick: r.picks[i], right: q.o ? r.picks[i] === q.a : Boolean(r.picks[i][1]),
-    }));
-    const next = r.opened ? questions[done] : null;
-    const limit = next && secondsFor(next) * 1000;
+    const past = questions.slice(0, done).map((q, i) => ({ q: q.q, o: q.o, a: q.a, f: q.f, pick: r.picks[i] }));
     return {
       date: r.date, topic: topicOf(r.date), name: r.name, marks: r.marks, total: questions.length, repeat: r.quiz_set !== r.date, past,
-      open: next && { q: next.q, o: next.o, limit, left: Math.max(0, r.opened + limit - Date.now()) },
+      open: r.opened ? { q: questions[done].q, o: questions[done].o, left: Math.max(0, r.opened + LIMIT_MS - now) } : null,
     };
   }
 
@@ -276,7 +266,7 @@ export class Group extends DurableObject {
     if (!r) return fail('This quiz is no longer saved. Refresh the page to start again.', 404);
     if (r.picks.length === i && i < questions.length) {
       if (pick === undefined && !r.opened) { r.opened = Date.now(); this.store(r); }
-      else if (pick !== undefined && r.opened) this.record(r, questions, this.late(r, questions) ? -1 : pick);
+      else if (pick !== undefined && r.opened) this.record(r, questions, Date.now() > r.opened + LIMIT_MS + GRACE_MS ? -1 : pick);
     }
     return this.state(r, questions);
   }
@@ -341,7 +331,7 @@ async function api(request, env, url) {
     const right = await Promise.all(sets.map(async set => (await bank.questions(set)).length === aboutQuiz(set).total));
     return json({ ok: right.every(Boolean), today, sets, version: env.VERSION });
   }
-  if (route === 'GET topics') return json({ general: GENERAL, topics: await bank.topics(), typed: irishDate() >= TYPED_FROM });
+  if (route === 'GET topics') return json({ general: GENERAL, topics: await bank.topics() });
   if (route === 'GET bank-key') return json(await bank.publicKey());
 
   if (request.method === 'POST') {
@@ -372,8 +362,6 @@ async function api(request, env, url) {
       const topic = body.topic || '';
       if (topic && !Object.hasOwn(TOPICS, topic)) return json({ error: 'That topic isn’t on today.' }, 400);
       const id = quizId(irishDate(), topic);
-      // A page left open since before answers were typed can't show these questions.
-      if (!body.typing && irishDate() >= TYPED_FROM) return json({ error: 'The quiz has changed since you opened this page. Refresh it to play.' }, 409);
       const from = [...new Set(Array.isArray(body.from) ? body.from : [])]
         .filter(f => f !== (body.g || '') && (f === '' || CODE.test(f))).slice(0, MAX_FROM);
       const elsewhere = (await Promise.all(from.map(async f => {
@@ -386,11 +374,10 @@ async function api(request, env, url) {
       if (solo || !QUIZ.test(body.date)) return json({ error: 'Invalid request' }, 400);
       out = await stub.scores(body.date, player);
     } else if (route === 'POST answer' || route === 'POST next') {
-      const { date, i } = body;
-      const pick = typeof body.pick === 'string' ? body.pick.replace(/[\p{C}\s]+/gu, ' ').trim().slice(0, 80) : body.pick;
+      const { date, i, pick } = body;
       const answering = route === 'POST answer';
       if (!QUIZ.test(date) || !Number.isInteger(i) || i < 0 || i >= aboutQuiz(date).total
-        || (answering && typeof pick !== 'string' && ![-1, 0, 1, 2, 3].includes(pick))) return json({ error: 'Invalid request' }, 400);
+        || (answering && ![-1, 0, 1, 2, 3].includes(pick))) return json({ error: 'Invalid request' }, 400);
       out = await stub.step(date, player, i, answering ? pick : undefined);
     } else return json({ error: 'Not found' }, 404);
     if (!out.error) return json(out);

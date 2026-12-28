@@ -17,18 +17,17 @@ const { status, data: { code: g, key } } = await call('POST', 'groups', { body: 
 assert.equal(status, 200, 'group made');
 try {
   const player = 'deploy-check-0000000';
-  const started = (await call('POST', 'start', { body: { g, player, name: 'Robot', typing: true } })).data;
-  assert.ok(started.open.q && started.open.left > 0);
+  const started = (await call('POST', 'start', { body: { g, player, name: 'Robot' } })).data;
+  assert.equal(started.open.o.length, 4);
   assert.equal(started.open.a, undefined, 'the answer is not sent with the question');
   assert.equal(started.repeat, false, 'today has questions of its own');
-  const { data } = await call('POST', 'answer', { body: { g, player, date: started.date, i: 0, pick: started.open.o ? 0 : 'robot' } });
+  const { data } = await call('POST', 'answer', { body: { g, player, date: started.date, i: 0, pick: 0 } });
   assert.equal(data.past.length, 1);
-  assert.ok(data.past[0].a !== undefined && typeof data.past[0].right === 'boolean');
   assert.equal((await call('POST', 'scores', { body: { g, player, date: started.date } })).status, 403, 'scores wait until the quiz is finished');
-  const unfinished = await call('POST', 'start', { body: { player, name: 'Robot', typing: true, from: [g] } });
+  const unfinished = await call('POST', 'start', { body: { player, name: 'Robot', from: [g] } });
   assert.equal(unfinished.data.unfinished, g, 'a quiz under way must be finished before it counts elsewhere');
   for (const { id, total } of (await call('GET', 'topics')).data.topics) {
-    const topic = (await call('POST', 'start', { body: { g, player, name: 'Robot', typing: true, topic: id } })).data;
+    const topic = (await call('POST', 'start', { body: { g, player, name: 'Robot', topic: id } })).data;
     assert.equal(topic.date, `${started.date}-${id}`);
     assert.equal(topic.total, total);
     assert.equal(topic.repeat, false, `${id} has questions of its own today`);

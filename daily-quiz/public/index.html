@@ -4,12 +4,12 @@
   <meta charset="UTF-8" />
   <title>After Dinner Quiz</title>
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <meta name="description" content="Twenty new questions every day, on your own or with family and friends." />
+  <meta name="description" content="Twenty new questions every day, 25 seconds each." />
   <!-- Shared by link only. -->
   <meta name="robots" content="noindex, nofollow" />
   <meta property="og:type" content="website" />
   <meta property="og:title" content="After Dinner Quiz" />
-  <meta property="og:description" content="Twenty new questions every day, on your own or with family and friends." />
+  <meta property="og:description" content="Twenty new questions every day, 25 seconds each." />
   <meta name="theme-color" content="#10352e" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -65,12 +65,6 @@
     .option.wrong { background: var(--wrong-bg); border-color: var(--wrong-bg); color: #fff; }
     .option.right b, .option.wrong b { color: #fff; }
     @media (hover: hover) { .option:not(:disabled):hover { border-color: var(--gold); } }
-    .typing { margin-top: 18px; max-width: none; }
-    .typing input { font-size: 1.15rem; }
-    .typing div { display: grid; grid-template-columns: 1fr auto; gap: 10px; }
-    .verdict { margin-top: 18px; padding: 14px 16px; border-radius: 12px; background: var(--wrong-bg); color: #fff; overflow-wrap: anywhere; }
-    .verdict.right { background: var(--right-bg); }
-    .verdict strong { display: block; font-size: 1.25rem; }
     .feedback .main-button { width: 100%; margin-top: 18px; }
 
     .score { font-size: 1.25rem; color: var(--gold); font-weight: 600; }
@@ -109,14 +103,13 @@
 
     <section id="start">
       <h1 id="title">After Dinner Quiz</h1>
-      <p id="intro">Twenty new questions every day, some of them Irish. Everyone plays the same questions each day. Every right answer puts a chocolate in the box.</p>
+      <p id="intro">Twenty new questions every day, some of them Irish. Everyone plays the same questions each day, with 25 seconds for each. Every right answer puts a chocolate in the box.</p>
       <div class="organise" id="organise">
         <h2>Play with family or friends</h2>
         <p>Name your group, send everyone the link, and see how they all did.</p>
         <a class="button main-button" href="/admin">Set up your group quiz</a>
         <p class="small" id="yours" hidden>Your groups: </p>
       </div>
-      <p class="muted" id="how"></p>
       <nav class="topics" aria-label="Today’s quizzes" hidden>
         <h3>Pick a quiz</h3>
         <div></div>
@@ -138,11 +131,6 @@
       <div class="dots" id="dots" aria-hidden="true"></div>
       <h2 id="question" tabindex="-1"></h2>
       <div class="options" id="options"></div>
-      <form class="typing" id="typing" hidden>
-        <input id="answer" aria-labelledby="question" maxlength="80" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" placeholder="Type your answer" />
-        <div><button class="main-button" type="submit">Answer</button><button class="plain-button" id="skip" type="button">Don’t know</button></div>
-      </form>
-      <div class="verdict" id="typed" hidden></div>
       <p class="error" id="trouble" role="alert"></p>
       <div class="feedback" id="feedback" hidden>
         <p id="fact" role="status"></p>
@@ -177,7 +165,8 @@
   <script>
   {
     const LETTERS = ['A', 'B', 'C', 'D'];
-    const NONE = -1;                 // what is recorded for no answer
+    const LIMIT = 25;
+    const NONE = -1;                 // what is recorded when time runs out
     const $ = id => document.getElementById(id);
     const group = /^\/g\/([a-z0-9]{8})\/?$/i.exec(location.pathname)?.[1].toLowerCase() || '';
     const topic = /^[a-z]+$/.exec(new URLSearchParams(location.search).get('topic') || '')?.[0] || '';     // '' is general knowledge
@@ -232,7 +221,7 @@
       return data;
     }
 
-    const right = i => state.past[i].right;
+    const right = i => state.past[i].pick === state.past[i].a;
 
     // A box of chocolates, one for each question.
     const TOPS = [
@@ -271,9 +260,6 @@
       $('quiz').classList.toggle('quizzing', id === 'play');
     }
 
-    // What a player put for a question they got wrong.
-    const said = item => (item.pick === NONE ? 'No answer. It was:' : `You said ${item.o ? item.o[item.pick] : item.pick[0]}. It was:`);
-
     // Draws whatever the server says: a question, its answer, or the final score.
     function draw(next) {
       state = next;
@@ -288,7 +274,7 @@
       $('dots').replaceChildren(...Array.from({ length: state.total }, (_, i) =>
         el('i', undefined, i < done ? (right(i) ? 'right' : 'missed') : i === at ? 'now' : '')));
       $('question').textContent = item.q;
-      $('options').replaceChildren(...(item.o || []).map((text, i) => {
+      $('options').replaceChildren(...item.o.map((text, i) => {
         const button = el('button', undefined, 'option');
         button.type = 'button';
         button.dataset.i = i;
@@ -296,9 +282,6 @@
         button.append(el('b', LETTERS[i]), el('span', text), el('em'));
         return button;
       }));
-      const typed = !item.o;
-      $('typing').hidden = !typed || !state.open;
-      $('typed').hidden = !typed || Boolean(state.open);
       $('feedback').hidden = Boolean(state.open);
       drawBox(false);
       if (state.open) {
@@ -306,7 +289,7 @@
         ticker = setInterval(tick, 200);
         tick();
         window.scrollTo(0, 0);
-        (typed ? $('answer') : $('question')).focus({ preventScroll: true });
+        $('question').focus({ preventScroll: true });
         return;
       }
       if (item.pick === NONE) { $('seconds').textContent = '0 sec'; $('bar').style.width = 0; }
@@ -314,14 +297,9 @@
         $('options').children[i].classList.add(cls);
         $('options').children[i].lastElementChild.textContent = note;
       };
-      if (typed) {
-        $('typed').className = item.right ? 'verdict right' : 'verdict';
-        $('typed').replaceChildren(el('span', item.right ? 'Correct' : said(item)), el('strong', item.a));
-      } else {
-        mark(item.a, 'right', item.right ? 'Correct' : 'Answer');
-        if (!item.right && item.pick !== NONE) mark(item.pick, 'wrong', 'Your pick');
-      }
-      $('fact').textContent = `${typed ? '' : item.right ? 'Correct. ' : item.pick === NONE ? 'Time’s up. ' : 'Not this time. '}${item.f}`;
+      mark(item.a, 'right', item.pick === item.a ? 'Correct' : 'Answer');
+      if (item.pick !== item.a && item.pick !== NONE) mark(item.pick, 'wrong', 'Your pick');
+      $('fact').textContent = `${item.pick === item.a ? 'Correct.' : item.pick === NONE ? 'Time’s up.' : 'Not this time.'} ${item.f}`;
       $('next').textContent = done === state.total ? 'See your score' : 'Next question';
       $('next').disabled = false;
       $('next').focus({ preventScroll: true });
@@ -331,12 +309,10 @@
     function tick() {
       const left = Math.max(0, (deadline - performance.now()) / 1000);
       $('seconds').textContent = `${Math.ceil(left)} sec`;
-      $('bar').style.width = `${Math.min(1, left * 1000 / state.open.limit) * 100}%`;
+      $('bar').style.width = `${Math.min(1, left / LIMIT) * 100}%`;
       $('clock').classList.toggle('low', left <= 8);
-      if (!left) answer(state.open.o ? NONE : typedAnswer() || NONE);       // whatever is typed so far counts
+      if (!left) answer(NONE);
     }
-
-    const typedAnswer = () => $('answer').value.trim();
 
     async function answer(pick) {
       if (busy || !state.open) return;
@@ -360,26 +336,14 @@
       } finally { busy = false; }
     }
 
-    // A phone only brings up its keyboard during a tap, so the box is made ready before
-    // the next question has arrived.
-    function ready() {
-      $('answer').value = '';
-      if (state.past.at(-1).o) return;
-      for (const id of ['typed', 'feedback']) $(id).hidden = true;
-      $('question').textContent = '';
-      $('typing').hidden = false;
-      $('answer').focus({ preventScroll: true });
-    }
-
     async function next() {
       if (busy) return;
       if (state.past.length === state.total) return finish();
       busy = true;
       $('next').disabled = true;
       $('trouble').textContent = '';
-      ready();
       try { draw(await post('next', { date: state.date, i: state.past.length })); }
-      catch (err) { draw(state); $('trouble').textContent = err.message; }
+      catch (err) { $('trouble').textContent = err.message; $('next').disabled = false; }
       finally { busy = false; }
     }
 
@@ -400,8 +364,8 @@
       $('come-back').textContent = `${group ? `Your score is saved. ` : ''}New questions arrive at midnight.`;
       $('answers').replaceChildren(...state.past.map((item, i) => {
         const li = el('li', item.q);
-        li.append(el('strong', item.o ? item.o[item.a] : item.a));
-        if (!item.right) li.append(el('span', said(item).replace(' It was:', ''), 'muted'));
+        li.append(el('strong', item.o[item.a]));
+        if (!right(i)) li.append(el('span', item.pick === NONE ? 'You ran out of time' : `You said ${item.o[item.pick]}`, 'muted'));
         return li;
       }));
       window.scrollTo(0, 0);
@@ -459,7 +423,7 @@
 
     // Starting again on the same day picks up where this phone left off.
     async function begin(name) {
-      const got = await post('start', { name, typing: true, from: playedElsewhere() });
+      const got = await post('start', { name, from: playedElsewhere() });
       keep(PLAYED, got.date.slice(0, 10));
       keep('adq-name', got.name);
       draw(got);
@@ -479,11 +443,6 @@
       const button = e.target.closest('.option');
       if (button && !button.disabled) answer(Number(button.dataset.i));
     });
-    $('typing').addEventListener('submit', e => {
-      e.preventDefault();
-      if (typedAnswer()) answer(typedAnswer());
-    });
-    $('skip').addEventListener('click', () => answer(NONE));
     $('next').addEventListener('click', next);
     $('refresh').addEventListener('click', loadScores);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) loadScores(); });
@@ -549,19 +508,16 @@
       $('title').textContent = '';
       $('intro').textContent = '';
     } else resume();
-    fetch('/api/topics').then(res => res.json()).then(({ general, topics, typed }) => {
+    fetch('/api/topics').then(res => res.json()).then(({ general, topics }) => {
       quizzes = [{ id: '', ...general }, ...topics];
       const chosen = quizzes.find(q => q.id === topic);
       if (!chosen) { location.replace(address(group, '')); return; }
       quiz = chosen;
       drawTopics();
-      $('how').textContent = typed
-        ? 'Type your answers. You have 40 seconds for each, and small spelling mistakes don’t matter.'
-        : 'Pick one of four answers, with 25 seconds for each.';
       if (!topic) return;
       drawBox(true);
       $('title').textContent = quiz.name;
-      $('intro').textContent = `${quiz.total} new questions every day. Everyone plays the same ones.`;
+      $('intro').textContent = `${quiz.total} new questions every day, with 25 seconds for each. Everyone plays the same ones.`;
       document.title = `${quiz.name} · After Dinner Quiz`;
       resume();
     }).catch(() => {

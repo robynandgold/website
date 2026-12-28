@@ -19,15 +19,11 @@ at midnight Irish time, a shorter daily quiz on each of a few topics, and privat
 This repo is public, so questions are committed encrypted and only the Worker can
 read them. Write each quiz as a plain `YYYY-MM-DD.json`, or `YYYY-MM-DD-<topic>.json`
 for a topic, **outside the repo** (the
-format is at the top of `tools/bank.mjs`), then:
+format is at the top of `tools/bank.mjs`; the right answer goes first), then:
 
 ```bash
 node tools/bank.mjs <folder>
 ```
-
-Players type their answers. Capitals, accents, punctuation and small misspellings are
-forgiven (`isRight()` in `lib.js`); list any other fair way to put the answer in `ok`,
-and anything close but wrong in `no`. Sets before 29 December 2026 were multiple choice.
 
 It checks every day in the folder, skips those already published, and rewrites
 `public/bank/`. If a quiz has no questions for a day, an earlier set is played again.

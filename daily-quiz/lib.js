@@ -48,3 +48,49 @@ export async function sha256(text) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
   return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
+
+// Answers have been typed since this day. Before it, players picked one of four,
+// and those questions have their options in `o` and the right one's position in `a`.
+export const TYPED_FROM = '2026-12-29';
+export const secondsFor = question => (question.o ? 25 : 40);
+
+const NUMBERS = 'zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(' ');
+const TENS = 'twenty thirty forty fifty sixty seventy eighty ninety'.split(' ');
+
+// What two answers have to share to count as the same: accents, capitals,
+// punctuation, "the", "County" and numbers in words don't matter.
+export const plain = text => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+  .replace(/(\d)[,\s](?=\d{3}\b)/g, '$1').replace(/&/g, ' and ').replace(/[’'‘`]/g, '')
+  .replace(/(\d)\.(?=\d)/g, '$1point').replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ')
+  .map(word => (NUMBERS.includes(word) ? String(NUMBERS.indexOf(word)) : TENS.includes(word) ? `${TENS.indexOf(word) + 2}0` : word === 'saint' ? 'st' : word))
+  .join(' ').replace(/\b([2-9])0 ([1-9])\b/g, '$1$2').split(' ')        // fifty two
+  .filter((word, i, all) => all.length === 1 || !['the', 'a', 'an', 'of', 'and', 'in', 'on', 'its', 'it', 'is'].includes(word))
+  .join(' ').replace(/^(county|co) (?=.)/, '');
+
+// How many letters have to change, counting two swapped neighbours as one.
+function slips(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] !== b[j - 1]));
+      if (a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], (d[i - 2]?.[j - 2] ?? Infinity) + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+// Is a typed answer right? `a` is the answer, `ok` other ways to put it, and `no`
+// near misses that a spelling allowance would otherwise let through. Short words and
+// anything with a number in it have to be exact.
+export function isRight(question, text) {
+  const said = plain(text).replaceAll(' ', '');
+  const same = answer => plain(answer).replaceAll(' ', '');
+  if (!said || (question.no || []).some(answer => same(answer) === said)) return false;
+  return [question.a, ...(question.ok || [])].some(answer => {
+    const want = same(answer);
+    if (want === said) return true;
+    if (/\d/.test(want + said)) return false;
+    return slips(said, want) <= (want.length < 5 ? 0 : want.length < 8 ? 1 : want.length < 13 ? 2 : 3);
+  });
+}

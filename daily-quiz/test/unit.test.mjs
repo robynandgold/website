@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, readdirSync } from 'node:fs';
-import { QUIZ, TOPICS, irishDate, pickSet, cleanText, groupCode } from '../lib.js';
+import { isRight, QUIZ, TOPICS, irishDate, pickSet, cleanText, groupCode } from '../lib.js';
 import { problems, shuffle, encrypt } from '../tools/bank.mjs';
 
 const question = n => ({ q: `Question ${n}?`, o: ['Right', 'Wrong one', 'Wrong two', 'Wrong three'], f: 'A fact.' });
@@ -41,13 +41,33 @@ test('names are tidied and long ones refused', () => {
 });
 
 test('the question check catches mistakes', () => {
-  assert.deepEqual(problems({ '2027-01-01': day(), '2027-01-02': day(20) }), []);
-  assert.match(problems({ d: day().slice(1) })[0], /needs 20/);
-  assert.deepEqual(problems({ '2027-01-01-sport': day().slice(10) }), []);
+  assert.deepEqual(problems({ '2026-12-27': day(), '2026-12-28': day(20) }), []);
+  const typed = n => ({ q: `Question ${n}?`, a: 'Right', f: 'A fact.' });
+  const quiz = change => ({ '2027-01-01-sport': [{ ...typed(0), ...change }, ...Array.from({ length: 9 }, (_, i) => typed(i + 1))] });
+  assert.deepEqual(problems(quiz({ ok: ['Correct'], no: ['Wrong'] })), []);
+  assert.match(problems(quiz({ a: '' }))[0], /needs q, a/);
+  assert.match(problems(quiz({ q: 'Is it right?' }))[0], /gives away/);
+  assert.match(problems(quiz({ q: 'Which of these is it?' }))[0], /needs options/);
+  assert.match(problems({ '2026-12-28': day().slice(1) })[0], /needs 20/);
+  assert.deepEqual(problems({ '2026-12-28-sport': day().slice(10) }), []);
   assert.match(problems({ '2027-01-01-sport': day() })[0], /needs 10/);
-  assert.match(problems({ a: day(), b: day() })[0], /same question/);
+  assert.match(problems({ '2026-12-27': day(), '2026-12-28': day() })[0], /same question/);
   const twin = day(); twin[0].o[3] = 'right';
-  assert.match(problems({ d: twin })[0], /two options/);
+  assert.match(problems({ '2026-12-28': twin })[0], /two options/);
+});
+
+test('typed answers are marked fairly', () => {
+  const right = (question, ...answers) => answers.forEach(a => assert.ok(isRight(question, a), `${a} should count for ${question.a}`));
+  const wrong = (question, ...answers) => answers.forEach(a => assert.ok(!isRight(question, a), `${a} should not count for ${question.a}`));
+  right({ a: 'Sinéad O’Connor' }, 'sinead oconnor', 'SINEAD O\'CONNOR ', 'Sinead O Conor');
+  right({ a: 'The Amazon' }, 'amazon', 'the amazon', 'Amazn');
+  right({ a: 'Kerry' }, 'Co. Kerry', 'county kerry', 'Kery');
+  right({ a: 'Seven' }, '7', 'seven'); wrong({ a: 'Seven' }, '8', 'eleven', 'severn');
+  right({ a: '1,440' }, '1440', '1,440', '1 440'); wrong({ a: '1,440' }, '1441', '144');
+  right({ a: '9.58 seconds', ok: ['9.58'] }, '9.58', '9.58 seconds'); wrong({ a: '9.58 seconds', ok: ['9.58'] }, '958');
+  right({ a: 'St Patrick' }, 'Saint Patrick', 'st. patrick');
+  wrong({ a: 'Iraq' }, 'Iran'); wrong({ a: 'Austria' }, 'Australia'); wrong({ a: 'Cork' }, 'York', '', '???');
+  wrong({ a: 'Pierce', no: ['Piercy'] }, 'Piercy');
 });
 
 test('shuffling keeps the right answer marked, wherever it lands', () => {

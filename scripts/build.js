@@ -28,6 +28,7 @@ const SRC = path.join(ROOT, 'src');
 const DATA_FILE = path.join(SRC, 'data', 'products.json');
 const PRODUCT_DIR = path.join(SRC, 'pages', 'product');
 const SITEMAP_FILE = path.join(SRC, 'sitemap.xml');
+const FEED_FILE = path.join(SRC, 'google-feed.xml');
 
 const SITE = 'https://robynandgold.com';
 
@@ -813,6 +814,109 @@ ${stickyBarMarkup(product)}
 `;
 }
 
+// --- Google Merchant Center feed --------------------------------------------
+
+// src/google-feed.xml, which Google Merchant Center fetches on a schedule. It
+// is written from the same catalogue as the product pages, so the price and
+// stock Google reads here match the structured data it finds on the page: a
+// mismatch between the two gets a product disapproved.
+//
+//   - A sold piece leaves the feed. A reserved one stays, as out_of_stock.
+//   - A piece awaiting its drop is left out: it can't be ordered yet, and
+//     Google's "preorder" is a promise that it can. It joins on the first
+//     build after it drops.
+//   - A site-wide sale isn't in here, as it isn't in the pages' structured
+//     data either. Google shows the higher price and the shopper pays less.
+//   - No `brand`: these are other makers' pieces, mostly unsigned, and Google
+//     asks for the field to be left out rather than filled with the shop.
+const FEED_CATEGORY = {
+  rings: 'Rings', bracelets: 'Bracelets', necklaces: 'Necklaces', earrings: 'Earrings',
+};
+// The countries postage is quoted for in the feed. Rates come from
+// SHIPPING_ZONES_SEO; this only picks out the places worth advertising in.
+const FEED_COUNTRIES = [
+  'IE', 'GB', 'AT', 'BE', 'CH', 'CZ', 'DE', 'DK', 'ES', 'FI', 'FR', 'GR', 'HU',
+  'IT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE', 'SK', 'US', 'CA', 'AU', 'NZ',
+];
+const FEED_EXTRA_IMAGES = 10;
+
+function feedColour(product) {
+  const text = `${product.name} ${descriptorFor(product)}`;
+  const colours = [
+    [/\byellow\b/i, 'Yellow Gold'],
+    [/\bwhite\b(?=[^,]*\bgold\b)/i, 'White Gold'],
+    [/\brose\b(?=[^,]*\bgold\b)/i, 'Rose Gold'],
+    [/\bplatinum\b/i, 'Platinum'],
+  ].filter(([re]) => re.test(text)).map(([, label]) => label);
+  return colours.join('/') || (/\bgold\b/i.test(text) ? 'Gold' : '');
+}
+
+function feedPrice(amount, currency) {
+  return `${Number(amount).toFixed(2)} ${currency || 'EUR'}`;
+}
+
+function isInFeed(product) {
+  return !!product.slug && isListed(product) && !isScheduled(product)
+    && Number(product.price) > 0 && (product.images || []).length > 0;
+}
+
+function feedItem(product, titleSuffix = '') {
+  const currency = product.currency || 'EUR';
+  const was = Number(product.wasPrice);
+  const reduced = was > Number(product.price);
+  const material = deriveMaterial(product.name) || deriveMaterial(descriptorFor(product));
+  const size = product.category === 'rings' ? ukSize(product.size).replace(/^UK\s*/i, '') : '';
+  const [first, ...others] = product.images.map(src => encodeURI(SITE + src));
+  const noun = FEED_CATEGORY[product.category];
+
+  const tags = [
+    ['id', skuFor(product)],
+    ['title', (fullName(product) + titleSuffix).slice(0, 150)],
+    ['description', String(product.description || product.name).trim().slice(0, 5000)],
+    ['link', `${SITE}/pages/product/${product.slug}.html`],
+    ['image_link', first],
+    ...others.slice(0, FEED_EXTRA_IMAGES).map(src => ['additional_image_link', src]),
+    ['availability', isReserved(product) ? 'out_of_stock' : 'in_stock'],
+    ['price', feedPrice(reduced ? was : product.price, currency)],
+    ...(reduced ? [['sale_price', feedPrice(product.price, currency)]] : []),
+    ['condition', 'used'],
+    ['identifier_exists', 'no'],
+    ['google_product_category', `Apparel & Accessories > Jewelry${noun ? ` > ${noun}` : ''}`],
+    ['product_type', `Vintage Jewellery${noun ? ` > ${noun}` : ''}`],
+    ['age_group', 'adult'],
+    ['gender', 'unisex'],
+    ['color', feedColour(product)],
+    ['material', material],
+    ['size', size],
+    ['size_system', size ? 'UK' : ''],
+  ].filter(([, value]) => value);
+
+  const shipping = FEED_COUNTRIES.map(country => {
+    const zone = SHIPPING_ZONES_SEO.find(z => z.countries.includes(country));
+    return `      <g:shipping><g:country>${country}</g:country><g:price>${feedPrice(zone.euros)}</g:price></g:shipping>`;
+  });
+
+  return ['    <item>',
+    ...tags.map(([name, value]) => `      <g:${name}>${escapeHtml(value)}</g:${name}>`),
+    ...shipping,
+    '    </item>'].join('\n');
+}
+
+function renderFeed(products) {
+  const suffixes = buildTitleSuffixes(products);
+  const items = products.filter(isInFeed).map(p => feedItem(p, suffixes.get(p.slug)));
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">
+  <channel>
+    <title>Robyn &amp; Gold</title>
+    <link>${SITE}/</link>
+    <description>Vintage and antique gold jewellery, each piece one of a kind.</description>
+${items.join('\n')}
+  </channel>
+</rss>
+`;
+}
+
 // --- sitemap ----------------------------------------------------------------
 
 // A product belongs in the sitemap once its page is a real destination: not
@@ -1067,11 +1171,13 @@ function main() {
   }
 
   fs.writeFileSync(SITEMAP_FILE, renderSitemap(products));
+  fs.writeFileSync(FEED_FILE, renderFeed(products));
 
   const injected = injectPages(products);
 
   console.log(`Generated ${written} product page(s) in src/pages/product/`);
   console.log(`Wrote sitemap with ${products.filter(isSitemapEligible).length} live product URL(s)`);
+  console.log(`Wrote Google feed with ${products.filter(isInFeed).length} piece(s)`);
   console.log(
     `Pre-rendered grids: shop ${injected.live}, archive ${injected.sold}, ` +
     `homepage featured ${injected.featured}, keepsakes ${injected.keepsakes}, ` +
@@ -1088,4 +1194,5 @@ module.exports = {
   dropLabel, metaDescription, deriveMaterial, descriptorFor, ukSize, relatedTo,
   skuFor, SKU_MAX, SHIPPING_ZONES_SEO, setHidden, isReserved,
   homepagePicks, rotationWeek, priceMarkup, isDiscounted, setSaleLink,
+  isInFeed, feedItem, renderFeed, FEED_COUNTRIES,
 };

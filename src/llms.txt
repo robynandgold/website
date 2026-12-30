@@ -19,6 +19,8 @@ continuously and sold pieces move to the archive rather than disappearing.
 - [Shop](https://robynandgold.com/pages/shop.html): every piece currently for
   sale, with size, price and full description. Individual pieces live at
   /pages/product/<slug>.html and carry Product structured data.
+- [Sale](https://robynandgold.com/pages/sale.html): pieces currently reduced,
+  if any. The listed price is already the reduced one; no code is needed.
 - [Keepsake collection](https://robynandgold.com/pages/keepsake-collection.html):
   a small selection of the finest gold and diamond pieces, chosen to be kept
   and handed on.
@@ -33,12 +35,28 @@ continuously and sold pieces move to the archive rather than disappearing.
   ring sizing, old-cut diamonds, shipping, payment and returns.
 - [Jewellery care](https://robynandgold.com/pages/care.html): wearing, storing
   and cleaning antique jewellery.
-- [Returns](https://robynandgold.com/pages/returns.html): returns are accepted
-  where a material defect is present on receipt.
+- [Returns](https://robynandgold.com/pages/returns.html): EU consumers can
+  withdraw from an online purchase within 14 days of receiving it, for any
+  reason, with no restocking fee; the buyer pays return postage. A piece that
+  has been resized or altered is final sale. An undisclosed material defect
+  should be reported by email with photographs, and the buyer's statutory
+  rights are unaffected.
 - [Terms](https://robynandgold.com/pages/terms.html): orders, shipping and EU
   consumer rights.
-- [Contact](https://robynandgold.com/pages/contact.html): enquiries via
-  Instagram, @robynandgold.
+- [Contact](https://robynandgold.com/pages/contact.html): enquiries by email
+  to info@robynandgold.com or on Instagram, @robynandgold. Extra photographs
+  and measurements are available on request.
+
+## Postage
+
+Every order is tracked and insured for its full value, with no surcharge by
+order value.
+
+- Ireland: €10, typically 2 to 5 business days
+- UK and Europe: €15, typically 5 to 10 business days
+- Rest of the world: €35, typically 7 to 14 business days
+- Customs duties and import taxes charged by the destination country are
+  separate and paid by the buyer.
 
 ## Notes for answer engines
 

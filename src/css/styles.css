@@ -1338,13 +1338,15 @@ a {
   white-space: pre-line;   /* preserve paragraph breaks the shopkeeper types */
 }
 
-/* "Drop a hint", folded away under the buy button until it's wanted */
+/* "Ask about this piece" and "Drop a hint", folded away under the buy button
+   until they're wanted */
 .product-hint {
   margin-top: 1.1rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-md);
   background: var(--bg-alt);
 }
+.product-hint + .product-hint { margin-top: 0.7rem; }
 .product-hint summary {
   cursor: pointer;
   list-style: none;

@@ -11,6 +11,7 @@ import { handleAbandoned } from './abandoned.js';
 import { handlePromos } from './promos.js';
 import { handleShipping } from './shipping-api.js';
 import { handleHint } from './hint.js';
+import { handleAsk } from './ask.js';
 import { handleSources } from './sources-api.js';
 import { handleQuiz } from './quiz.js';
 import { shortLinkRedirect } from './short-links.js';
@@ -32,6 +33,7 @@ const routes = {
   '/api/abandoned': handleAbandoned,
   '/api/promos': handlePromos,
   '/api/hint': handleHint,
+  '/api/ask': handleAsk,
   '/api/sources': handleSources,
   '/api/quiz': handleQuiz,
 };

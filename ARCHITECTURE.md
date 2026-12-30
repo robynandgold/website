@@ -107,6 +107,11 @@ compare; `/api/view` is public and writes nothing but a daily tally.
   `SHIPPING_ZONES` in `worker/shipping.js` the one place a rate is written down
   — change it there and the bag and Stripe both follow. Nothing is gated: the
   rates are public information.
+- **`/api/ask`** (`ask.js`) — "Ask about this piece" on a product page: emails
+  the question to info@robynandgold.com with reply-to set to the shopper. It
+  only ever writes to the shop. Offered on every unsold piece, reserved ones
+  included. Capped in the `ask_log` table in D1 (10 a day per connection, 100
+  overall) and refused if the database is missing.
 - **`/api/hint`** (`hint.js`) — "Drop a hint" on a product page: emails one
   address a photo of the piece and a link to it, via Resend, and sends
   info@robynandgold.com a plain copy (who, to whom, the note) on every hint.

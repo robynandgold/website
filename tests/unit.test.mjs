@@ -1343,3 +1343,58 @@ describe('the Christmas quiz', async () => {
     assert.equal((await send(env, { ...entry, id: 'one-too-many' })).status, 429);
   });
 });
+
+describe('the Google Merchant Center feed', () => {
+  const piece = {
+    id: 'a-ring-abc12', slug: 'a-ring-abc12', name: '9ct Yellow Gold Ring', category: 'rings',
+    description: 'A & B', size: 'UK L½ · US 6', price: 90, images: ['/images/products/a b.jpeg', '/images/products/c.jpeg'],
+  };
+
+  test('sold and undropped pieces are left out, reserved ones are out of stock', () => {
+    assert.equal(BUILD.isInFeed(piece), true);
+    assert.equal(BUILD.isInFeed({ ...piece, available: false }), false);
+    assert.equal(BUILD.isInFeed({ ...piece, dropAt: future(HOUR) }), false);
+    assert.equal(BUILD.isInFeed({ ...piece, dropAt: past(HOUR) }), true);
+    assert.match(BUILD.feedItem(piece), /<g:availability>in_stock</);
+    assert.match(BUILD.feedItem({ ...piece, reserved: true }), /<g:availability>out_of_stock</);
+  });
+
+  test('a reduced piece gives the old price and the one charged', () => {
+    assert.match(BUILD.feedItem(piece), /<g:price>90\.00 EUR</);
+    assert.doesNotMatch(BUILD.feedItem(piece), /sale_price/);
+    const reduced = BUILD.feedItem({ ...piece, wasPrice: 100 });
+    assert.match(reduced, /<g:price>100\.00 EUR</);
+    assert.match(reduced, /<g:sale_price>90\.00 EUR</);
+  });
+
+  test('text is escaped, the size is the UK one, and image addresses are encoded', () => {
+    const item = BUILD.feedItem(piece);
+    assert.match(item, /<g:description>A &amp; B</);
+    assert.match(item, /<g:size>L½</);
+    assert.match(item, /a%20b\.jpeg/);
+  });
+
+  test('postage in the feed is what the till charges', () => {
+    const item = BUILD.feedItem(piece);
+    for (const country of BUILD.FEED_COUNTRIES) {
+      const euros = (SHIPPING_ZONES[zoneForCountry(country)].amount / 100).toFixed(2);
+      assert.ok(item.includes(`<g:country>${country}</g:country><g:price>${euros} EUR<`), country);
+    }
+  });
+
+  test('the published feed lists only pieces still for sale, each once', () => {
+    const ids = [...read('google-feed.xml').matchAll(/<g:id>([^<]+)</g)].map(m => m[1]);
+    assert.ok(ids.length);
+    assert.equal(new Set(ids).size, ids.length);
+    const listed = new Set(products.filter(p => p.available !== false).map(p => BUILD.skuFor(p)));
+    for (const id of ids) assert.ok(listed.has(id), `${id} is in the feed but not for sale`);
+  });
+});
+
+test('llms.txt gives the postage the till charges and the 14-day right', () => {
+  const text = read('llms.txt');
+  assert.ok(text.includes(`Ireland: €${SHIPPING_ZONES.ireland.amount / 100},`));
+  assert.ok(text.includes(`UK and Europe: €${SHIPPING_ZONES.europe.amount / 100},`));
+  assert.ok(text.includes(`Rest of the world: €${SHIPPING_ZONES.world.amount / 100},`));
+  assert.match(text, /within 14 days/);
+});

@@ -1,8 +1,8 @@
 # Working on robynandgold.com
 
 Static HTML/CSS/vanilla-JS shop served by one Cloudflare Worker. No framework
-and no bundler. The only generated files are the product pages and the
-sitemap. `src/data/products.json` is the single source of truth for the
+and no bundler. The only generated files are the product pages, the sitemap
+and the Google feed. `src/data/products.json` is the single source of truth for the
 catalogue — every change to it is a commit.
 
 Read `ARCHITECTURE.md` for how the system fits together, `README.md` for
@@ -31,8 +31,8 @@ file covers only how to *work on* the repo.
 node scripts/build.js     # or: npm run build
 ```
 
-Regenerates every `src/pages/product/<slug>.html` and `src/sitemap.xml` from
-`products.json`. Run it after changing `scripts/build.js` or `products.json`,
+Regenerates every `src/pages/product/<slug>.html`, `src/sitemap.xml` and
+`src/google-feed.xml` from `products.json`. Run it after changing `scripts/build.js` or `products.json`,
 and commit the output — the generated pages are tracked.
 
 It also rewrites the **build-managed regions** inside three hand-written pages,
@@ -264,6 +264,12 @@ ends by itself. If you change one side of that calculation, change the other:
 `priceNow()` in `src/js/products.js` and `priceFor()` in `worker/pricing.js`
 must agree, or the till and the shelf disagree. `npm run test:unit` checks
 exactly that against a shared table of cases.
+
+`src/google-feed.xml` is the product feed Google Merchant Center fetches
+(`renderFeed()` in `scripts/build.js`). Sold and undropped pieces are left out,
+and a dropped piece joins at the next build. The `google-site-verification` tag
+in `src/index.html` holds the site's claim there: don't remove it. `src/llms.txt`
+repeats the postage rates and the returns policy, so change it with them.
 
 `src/data/notice.json` is the banner message above the header (`message`,
 `startsAt`, `endsAt`), written by the admin page's Discounts tab, which reads it

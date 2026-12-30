@@ -306,9 +306,43 @@ describe('product pages', () => {
     await page.close();
   });
 
-  test('a sold piece offers no hint', { skip: skip() }, async () => {
+  test('ask about this piece checks the form, then posts the question', { skip: skip() }, async () => {
+    const piece = listed.find(p => !API.isScheduled(p) && p.reserved !== true);
+    const page = await visit(`/pages/product/${piece.slug}.html`);
+    let posted = null;
+    let reply = { status: 503, body: '{"error":"Please email us instead."}' };
+    await page.route('**/api/ask', route => {
+      posted = JSON.parse(route.request().postData());
+      route.fulfill({ contentType: 'application/json', ...reply });
+    });
+    await page.click('#product-ask summary');
+    await page.fill('#ask-name', 'Aoife');
+    await page.fill('#ask-email', 'not-an-email');
+    await page.click('#ask-submit');
+    assert.match(await page.textContent('#ask-status'), /valid email/);
+    await page.fill('#ask-email', 'aoife@example.ie');
+    await page.click('#ask-submit');
+    assert.match(await page.textContent('#ask-status'), /type your question/);
+    assert.equal(posted, null, 'an unfinished form was sent');
+
+    await page.fill('#ask-question', 'Could this be sized to an N?');
+    await page.click('#ask-submit');
+    await page.waitForFunction(() => /email us instead/.test(document.getElementById('ask-status').textContent));
+    assert.equal(await page.inputValue('#ask-question'), 'Could this be sized to an N?', 'a failed send lost the question');
+
+    reply = { status: 200, body: '{"ok":true}' };
+    await page.click('#ask-submit');
+    await page.waitForFunction(() => /Thank you/.test(document.getElementById('ask-status').textContent));
+    assert.equal(posted.slug, piece.slug);
+    assert.equal(posted.question, 'Could this be sized to an N?');
+    assert.equal(await page.inputValue('#ask-question'), '', 'the form was not cleared after sending');
+    await page.close();
+  });
+
+  test('a sold piece offers no hint and no question form', { skip: skip() }, async () => {
     const page = await visit(`/pages/product/${sold[0].slug}.html`);
     assert.equal(await page.$('#product-hint'), null);
+    assert.equal(await page.$('#product-ask'), null);
     await page.close();
   });
 
@@ -673,6 +707,7 @@ describe('a scheduled drop', () => {
     const page = await visitDropPage(false);
     assert.equal(await page.$('#add-to-cart-btn'), null, 'a held-back piece can be added to the cart');
     assert.equal(await page.$('#product-hint'), null, 'a held-back piece still offers a hint');
+    assert.equal(await page.$('#product-ask'), null, 'a held-back piece still takes questions');
     await page.close();
   });
 

@@ -296,7 +296,7 @@ describe('generated product pages', () => {
     // named above or the check silently stops covering it.
     const build = readFileSync(path.join(SRC, '..', 'scripts', 'build.js'), 'utf8');
     const ids = [...build.matchAll(/<button[^>]*\bid="([^"]+)"/g)].map(m => m[1]);
-    const unknown = ids.filter(id => !FOR_SALE_ONLY.includes(id) && !id.startsWith('carousel-'));
+    const unknown = ids.filter(id => !FOR_SALE_ONLY.includes(id) && id !== 'ask-submit' && !id.startsWith('carousel-'));
     assert.deepEqual(unknown, [],
       `scripts/build.js renders button(s) the reserved/sold check does not know about: ${unknown.join(', ')}`);
   });

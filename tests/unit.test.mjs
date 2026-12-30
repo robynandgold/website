@@ -1398,3 +1398,102 @@ test('llms.txt gives the postage the till charges and the 14-day right', () => {
   assert.ok(text.includes(`Rest of the world: €${SHIPPING_ZONES.world.amount / 100},`));
   assert.match(text, /within 14 days/);
 });
+
+describe('ask about this piece (/api/ask)', async () => {
+  const ask = await import('../worker/ask.js');
+  const live = products.find(p => ask.askable(p) && p.reserved !== true);
+  const good = { slug: live.slug, name: 'Aoife', email: 'aoife@example.ie', question: 'Is <b>this</b> hallmarked? 087 123 4567' };
+
+  // An in-memory stand-in for D1 and the static assets.
+  function fakeEnv(catalogueOverride = products) {
+    const rows = [];
+    const run = (sql, args) => {
+      if (sql.startsWith('INSERT')) rows.push({ at: args[0], ip: args[1] });
+      if (!sql.startsWith('SELECT')) return {};
+      const hits = sql.includes('ip_hash = ?1')
+        ? rows.filter(r => r.ip === args[0] && r.at > args[1])
+        : rows.filter(r => r.at > args[0]);
+      return { results: [{ n: hits.length }] };
+    };
+    const stmt = (sql, args = []) => ({ bind: (...a) => stmt(sql, a), run: async () => run(sql, args), _go: () => run(sql, args) });
+    return {
+      RESEND_API_KEY: 'test',
+      DB: { prepare: sql => stmt(sql), batch: async list => list.map(s => s._go()) },
+      ASSETS: { fetch: async () => new Response(JSON.stringify(catalogueOverride)) },
+    };
+  }
+  const post = (body, { ip = '1.2.3.4', origin = 'https://robynandgold.com' } = {}) =>
+    new Request('https://robynandgold.com/api/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip, Origin: origin },
+      body: JSON.stringify(body),
+    });
+  async function withResend(fn, status = 200) {
+    const sent = [];
+    const real = globalThis.fetch;
+    globalThis.fetch = async (url, init) => { sent.push(JSON.parse(init.body)); return new Response('{}', { status }); };
+    try { await fn(sent); } finally { globalThis.fetch = real; }
+  }
+
+  test('a question goes to the shop only, with replies going to the shopper', async () => {
+    await withResend(async sent => {
+      assert.equal((await ask.handleAsk(post(good), fakeEnv())).status, 200);
+      assert.equal(sent.length, 1);
+      assert.deepEqual(sent[0].to, ['info@robynandgold.com']);
+      assert.equal(sent[0].reply_to, 'aoife@example.ie');
+      assert.ok(sent[0].html.includes(`/pages/product/${live.slug}.html`));
+      assert.ok(sent[0].html.includes('&lt;b&gt;this&lt;/b&gt;'), 'the question was not escaped');
+    });
+  });
+
+  test('reserved and previewed pieces can be asked about, sold and held-back ones cannot', () => {
+    assert.equal(ask.askable({ reserved: true }), true);
+    assert.equal(ask.askable({ dropAt: future(HOUR) }), true);
+    assert.equal(ask.askable({ dropAt: future(HOUR), previewDrop: false }), false);
+    assert.equal(ask.askable({ available: false }), false);
+    assert.equal(ask.askable(undefined), false);
+  });
+
+  test('bad input, other sites, bots and missing bindings send nothing', async () => {
+    await withResend(async sent => {
+      const status = async (body, env = fakeEnv(), opts) => (await ask.handleAsk(post(body, opts), env)).status;
+      assert.equal(await status({ ...good, name: '' }), 400);
+      assert.equal(await status({ ...good, email: 'nope' }), 400);
+      assert.equal(await status({ ...good, question: '  ' }), 400);
+      assert.equal(await status({ ...good, question: 'x'.repeat(ask.QUESTION_MAX + 1) }), 400);
+      assert.equal(await status(good, fakeEnv(), { origin: 'https://evil.example' }), 403);
+      assert.equal(await status(good, { ...fakeEnv(), DB: undefined }), 503);
+      assert.equal(await status(good, fakeEnv([{ ...live, available: false }])), 409);
+      assert.equal(await status({ ...good, website: 'spam' }), 200);
+      assert.equal(sent.length, 0);
+    });
+  });
+
+  test('questions are capped per connection and overall', async () => {
+    await withResend(async sent => {
+      const env = fakeEnv();
+      for (let i = 0; i < ask.ASK_LIMITS.totalPerDay; i++) {
+        const ip = `10.0.0.${Math.floor(i / ask.ASK_LIMITS.perIpPerDay)}`;
+        assert.equal((await ask.handleAsk(post(good, { ip }), env)).status, 200);
+        if (i === ask.ASK_LIMITS.perIpPerDay - 1) {
+          assert.equal((await ask.handleAsk(post(good, { ip }), env)).status, 429);
+        }
+      }
+      assert.equal((await ask.handleAsk(post(good, { ip: '10.9.9.9' }), env)).status, 429);
+      assert.equal(sent.length, ask.ASK_LIMITS.totalPerDay);
+    });
+  });
+
+  test('a send that fails says so', async () => {
+    await withResend(async () => {
+      assert.equal((await ask.handleAsk(post(good), fakeEnv())).status, 502);
+    }, 500);
+  });
+
+  test('every unsold piece has the form, and its limit matches the Worker', () => {
+    for (const p of products) {
+      assert.equal(read(`pages/product/${p.slug}.html`).includes('id="ask-form"'), p.available !== false, p.slug);
+    }
+    assert.ok(read(`pages/product/${live.slug}.html`).includes(`maxlength="${ask.QUESTION_MAX}"`));
+  });
+});

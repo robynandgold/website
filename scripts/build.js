@@ -584,6 +584,32 @@ function hintMarkup() {
           </details>`;
 }
 
+// "Ask about this piece": a question to the shop's inbox. Written for every
+// piece that isn't sold, a reserved one included, since its panel says to get
+// in touch. It borrows the hint's styling.
+function askMarkup() {
+  return `
+          <details class="product-hint" id="product-ask">
+            <summary>✦ Ask about this piece</summary>
+            <form class="product-hint-form" id="ask-form" novalidate>
+              <p class="product-hint-intro">Sizing, condition, more photos: ask us anything and we'll reply by email, usually within 24 hours on business days.</p>
+              <label for="ask-name">Your first name</label>
+              <input id="ask-name" name="name" type="text" autocomplete="given-name" maxlength="40" required />
+              <label for="ask-email">Your email</label>
+              <input id="ask-email" name="email" type="email" autocomplete="email" maxlength="254" required />
+              <label for="ask-question">Your question</label>
+              <textarea id="ask-question" name="question" rows="4" maxlength="1000" required></textarea>
+              <div class="product-hint-trap" aria-hidden="true">
+                <label for="ask-website">Website</label>
+                <input id="ask-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+              </div>
+              <button type="submit" class="btn btn-ghost" id="ask-submit">Send question</button>
+              <p class="product-hint-status" id="ask-status" role="status" aria-live="polite"></p>
+              <p class="product-hint-note">We'll only use your email to answer you.</p>
+            </form>
+          </details>`;
+}
+
 function infoMarkup(product) {
   const isSold = product.available === false;
   const reserved = isReserved(product);
@@ -600,11 +626,13 @@ function infoMarkup(product) {
           <div class="product-detail-reserved">
             <strong>RESERVED</strong>
             <p>This piece is on hold for another customer. Get in touch and we'll let you know if it becomes available again.</p>
-          </div>` : `
+          </div>
+${askMarkup()}` : `
           <button id="add-to-cart-btn" class="btn btn-primary" style="margin-top: 1.5rem;">
             Add to cart
           </button>
           <p id="cart-message" style="margin-top: 0.8rem; font-size: 0.9rem; color: var(--muted); display: none;"></p>
+${askMarkup()}
 ${hintMarkup()}`;
 
   const trust = isSold ? '' : `

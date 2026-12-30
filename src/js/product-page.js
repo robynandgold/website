@@ -108,11 +108,14 @@
     // the wrong thing to show; its own panel is already on the page.
     if (currentProduct && currentProduct.reserved === true && currentProduct.available !== false) return true;
     if (!isScheduled(currentProduct)) return false;
-    // A previewed piece keeps its hint (the email says when it drops); one
-    // held back with previewDrop: false isn't on show, and /api/hint refuses it.
+    // A previewed piece keeps its hint (the email says when it drops) and its
+    // question form; one held back with previewDrop: false isn't on show, and
+    // /api/hint and /api/ask refuse it.
     if (currentProduct.previewDrop === false) {
-      const hint = document.getElementById('product-hint');
-      if (hint) hint.remove();
+      for (const id of ['product-hint', 'product-ask']) {
+        const el = document.getElementById(id);
+        if (el) el.remove();
+      }
     }
     if (hasEarlyAccess) { markEarlyAccess(); return false; }
     const label = `Available ${formatDropTime(currentProduct.dropAt)}`;
@@ -417,6 +420,48 @@
     });
   }
 
+  // ---- Ask about this piece -------------------------------------------------
+  // Posts a name, an address to reply to and a question to /api/ask, which
+  // checks them again and emails the shop.
+  function setupAsk() {
+    const form = document.getElementById('ask-form');
+    if (!form) return;
+    const status = document.getElementById('ask-status');
+    const submit = document.getElementById('ask-submit');
+    const say = (text, isError) => {
+      status.textContent = text;
+      status.classList.toggle('is-error', !!isError);
+    };
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const data = Object.fromEntries(new FormData(form));
+      if (!data.name.trim()) return say('Please enter your first name.', true);
+      if (!form.elements.email.checkValidity() || !data.email.trim()) {
+        return say('Please enter a valid email address.', true);
+      }
+      if (!data.question.trim()) return say('Please type your question.', true);
+
+      submit.disabled = true;
+      say('Sending…');
+      try {
+        const res = await fetch('/api/ask', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...data, slug: currentProduct.slug }),
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(out.error || 'Your question could not be sent. Please email info@robynandgold.com instead.');
+        form.reset();
+        say(`Thank you. We'll reply to ${data.email.trim()}.`);
+      } catch (err) {
+        say(err.message, true);
+      } finally {
+        submit.disabled = false;
+      }
+    });
+  }
+
   // ---- Reductions and sales -------------------------------------------------
   // A piece's own reduction (`wasPrice`) is baked into the page. A site-wide
   // sale can't be, because it starts and ends on a clock rather than at build
@@ -505,6 +550,7 @@
       setupStickyBar();
     });
     setupHint();
+    setupAsk();
     renderRelated();
     recordView();
   }

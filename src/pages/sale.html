@@ -90,9 +90,40 @@
             <a href="shop.html" style="color: var(--ink);">shop</a>.
           </p>
         </div>
-        <p class="shop-count" id="sale-count"><!-- BUILD:sale-count -->Showing 35 pieces<!-- /BUILD:sale-count --></p>
-        <h2 class="visually-hidden">Pieces on sale</h2>
-        <div id="sale-list" class="product-grid"><!-- BUILD:sale-grid -->
+      </div>
+      <div class="container shop-layout">
+        <aside class="shop-filters" aria-label="Filters">
+          <h2 class="filters-title">Refine</h2>
+
+          <label class="filter-group">
+            <span class="filter-label">Category</span>
+            <select id="filter-category" class="filter-select">
+              <option value="">All categories</option>
+              <!-- Category options are populated from the pieces on special in JS -->
+            </select>
+          </label>
+
+          <label class="filter-group">
+            <span class="filter-label">Sort</span>
+            <select id="filter-sort" class="filter-select">
+              <option value="newest">Newest first</option>
+              <option value="saving">Biggest saving</option>
+              <option value="price-asc">Price · Low to high</option>
+              <option value="price-desc">Price · High to low</option>
+            </select>
+          </label>
+
+          <button id="clear-filters" class="btn btn-ghost btn-full" type="button">
+            Clear filters
+          </button>
+        </aside>
+
+        <div class="shop-results">
+          <div class="shop-results-header">
+            <p class="shop-count" id="sale-count"><!-- BUILD:sale-count -->Showing 35 pieces<!-- /BUILD:sale-count --></p>
+          </div>
+          <h2 class="visually-hidden">Pieces on sale</h2>
+          <div id="sale-list" class="product-grid"><!-- BUILD:sale-grid -->
         <article class="product-card">
           <a class="product-card-link-wrap" href="product/9ct-gold-amethyst-station-bracelet-j70e2.html">
             <img src="/images/products/IMG_4584.jpeg" alt="9ct Gold Amethyst Station Bracelet" class="product-card-image" width="600" height="600" loading="lazy" />
@@ -444,10 +475,11 @@
           </a>
         </article>
         <!-- /BUILD:sale-grid --></div>
-        <p class="sale-empty" id="sale-empty" hidden>
-          There are no special prices right now.
-          <a href="shop.html" style="color: var(--ink);">See the full collection</a>.
-        </p>
+          <p class="sale-empty" id="sale-empty" hidden>
+            There are no special prices right now.
+            <a href="shop.html" style="color: var(--ink);">See the full collection</a>.
+          </p>
+        </div>
       </div>
     </section>
   </main>
@@ -499,13 +531,72 @@
       // Nothing on special: the menu has no Sale tab, so anyone arriving from
       // an old link or bookmark goes straight to the shop instead.
       if (pieces.length === 0) { location.replace('shop.html'); return; }
+      document.getElementById('sale-empty').hidden = true;
+      populateCategories(pieces);
+      const filter = () => render(filtered(pieces, sale), sale);
+      document.getElementById('filter-category').addEventListener('change', filter);
+      document.getElementById('filter-sort').addEventListener('change', filter);
+      document.getElementById('clear-filters').addEventListener('click', () => {
+        document.getElementById('filter-category').value = '';
+        document.getElementById('filter-sort').value = 'newest';
+        filter();
+      });
+      filter();
+    })();
+
+    // The same Category and Sort as the shop, plus "Biggest saving". The
+    // categories offered are only those with a piece on special.
+    const CATEGORY_LABELS = {
+      rings: 'Rings',
+      necklaces: 'Necklaces',
+      bracelets: 'Bracelets',
+      earrings: 'Earrings',
+      brooches: 'Brooches'
+    };
+    function populateCategories(pieces) {
+      const select = document.getElementById('filter-category');
+      const present = [...new Set(pieces.map(p => (p.category || '').toLowerCase()).filter(Boolean))];
+      const order = Object.keys(CATEGORY_LABELS);
+      present.sort((a, b) => {
+        const ia = order.indexOf(a), ib = order.indexOf(b);
+        if (ia !== -1 && ib !== -1) return ia - ib;
+        if (ia !== -1) return -1;
+        if (ib !== -1) return 1;
+        return a.localeCompare(b);
+      });
+      const label = c => CATEGORY_LABELS[c] || (c.charAt(0).toUpperCase() + c.slice(1));
+      select.innerHTML = '<option value="">All categories</option>' +
+        present.map(c => `<option value="${c}">${label(c)}</option>`).join('');
+    }
+
+    function filtered(pieces, sale) {
+      const API = window.ProductsAPI;
+      const category = document.getElementById('filter-category').value;
+      const sort = document.getElementById('filter-sort').value;
+      let list = pieces.filter(p => !category || (p.category || '').toLowerCase() === category);
+      // Sorted by the price shown on the card, as the shop does.
+      const now = p => API.priceNow(p, sale);
+      const saving = p => { const { price, was } = now(p); return was ? 1 - price / was : 0; };
+      if (sort === 'price-asc') list.sort((a, b) => now(a).price - now(b).price);
+      else if (sort === 'price-desc') list.sort((a, b) => now(b).price - now(a).price);
+      else if (sort === 'saving') list.sort((a, b) => saving(b) - saving(a));
+      // "newest" is the order the pieces arrived in.
+      document.querySelector('.shop-layout')
+        .classList.toggle('is-filtered', Boolean(category) || sort !== 'newest');
+      return list;
+    }
+
+    function render(pieces, sale) {
+      const API = window.ProductsAPI;
       const grid = document.getElementById('sale-list');
       const countEl = document.getElementById('sale-count');
-      document.getElementById('sale-empty').hidden = pieces.length > 0;
-      countEl.hidden = pieces.length === 0;
-      countEl.textContent = pieces.length
-        ? `Showing ${pieces.length} ${pieces.length === 1 ? 'piece' : 'pieces'}`
-        : '';
+      countEl.hidden = false;
+      if (pieces.length === 0) {
+        countEl.textContent = 'No pieces found';
+        grid.innerHTML = '<p class="cart-empty-message">No pieces on special match your filters.</p>';
+        return;
+      }
+      countEl.textContent = `Showing ${pieces.length} ${pieces.length === 1 ? 'piece' : 'pieces'}`;
       grid.innerHTML = pieces.map(product => {
         const price = API.priceMarkup(product, sale);
         const productLink = `product/${product.slug}.html`;
@@ -534,7 +625,7 @@
         </article>`;
       }).join('');
       if (window.lazyPlayVideos) window.lazyPlayVideos(grid);
-    })();
+    }
   </script>
   <script src="../js/banners.js"></script>
 </body>

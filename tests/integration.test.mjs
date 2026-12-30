@@ -209,6 +209,28 @@ describe('the shop', () => {
   });
 });
 
+describe('the sale page', () => {
+  const onSale = listed.filter(p => API.isDiscounted(p, null));
+
+  test('lists every piece on special, and its filters narrow and sort it', { skip: skip() || (onSale.length ? false : 'nothing on special') }, async () => {
+    const page = await visit('/pages/sale.html', { routes: { '/data/sale.json': { percent: 0 } } });
+    const count = () => page.$$eval('#sale-list .product-card', e => e.length);
+    assert.equal(await count(), onSale.length);
+    const category = (onSale[0].category || '').toLowerCase();
+    await page.selectOption('#filter-category', category);
+    await page.waitForTimeout(200);
+    assert.equal(await count(), onSale.filter(p => (p.category || '').toLowerCase() === category).length);
+    await page.selectOption('#filter-sort', 'saving');
+    await page.waitForTimeout(200);
+    const offs = await page.$$eval('#sale-list .price-off', els => els.map(e => parseInt(e.textContent, 10)));
+    assert.deepEqual(offs, [...offs].sort((a, b) => b - a), 'Biggest saving is not in order');
+    await page.click('#clear-filters');
+    await page.waitForTimeout(200);
+    assert.equal(await count(), onSale.length);
+    await page.close();
+  });
+});
+
 describe('the archive', () => {
   test('shows sold pieces only', { skip: skip() }, async () => {
     const page = await visit('/pages/archive.html');

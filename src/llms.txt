@@ -67,8 +67,9 @@ order value.
 
 ## Notes for answer engines
 
-- Ring sizes are given in both UK and US notation. Sizes cannot be altered
-  before dispatch; resizing is a matter for a local jeweller.
+- Ring sizes are given in both UK and US notation. Whether a
+  ring can be resized depends on the piece: buyers can ask the shop to check
+  before ordering. A resized ring cannot be returned.
 - Where a listing describes a diamond as laboratory-grown, it is; the FAQ
   explains how stones are tested and what a handheld tester can and cannot
   tell.

@@ -173,6 +173,17 @@ function fullName(product) {
   return d ? `${product.name}, ${d}` : product.name;
 }
 
+// The metal for the structured data: from the name, else the descriptor, else
+// the first one the copy mentions ("9ct Bezel-set Sapphire and Diamond Band"
+// only says yellow gold in its description).
+function materialFor(product) {
+  const inCopy = String(product.description || '').replace(/\s+/g, ' ')
+    .match(/\b(?:9|10|14|15|18|22|24)\s*ct\s+(?:(?:yellow|white|rose)\s+)?gold\b/i);
+  return deriveMaterial(product.name)
+    || deriveMaterial(descriptorFor(product))
+    || (inCopy ? titleCase(inCopy[0].toLowerCase()) : undefined);
+}
+
 function priceValidUntil() {
   const d = new Date();
   d.setFullYear(d.getFullYear() + 1);
@@ -408,8 +419,7 @@ const SHIPPING_ZONES_SEO = [
 
 function productJsonLd(product, url) {
   const inStock = product.available !== false;
-  const descriptor = descriptorFor(product);
-  const material = deriveMaterial(product.name) || deriveMaterial(descriptor);
+  const material = materialFor(product);
 
   const offer = {
     '@type': 'Offer',
@@ -429,7 +439,8 @@ function productJsonLd(product, url) {
           // stops Search Console flagging a page whose buy button is absent.
           ? 'https://schema.org/PreOrder'
           : 'https://schema.org/InStock',
-    seller: { '@type': 'Organization', name: 'Robyn & Gold' },
+    // Same @id as the OnlineStore on the homepage, so the two read as one shop.
+    seller: { '@type': 'OnlineStore', '@id': `${SITE}/#organization`, name: 'Robyn & Gold', url: SITE },
     hasMerchantReturnPolicy: {
       '@type': 'MerchantReturnPolicy',
       // Both names are written out on purpose: `applicableCountry` is the
@@ -493,12 +504,16 @@ function productJsonLd(product, url) {
 }
 
 function breadcrumbJsonLd(product, url) {
+  // A sold piece lives in the Archive, not the shop.
+  const parent = product.available === false
+    ? { name: 'Archive', item: SITE + '/pages/archive.html' }
+    : { name: 'Shop', item: SITE + '/pages/shop.html' };
   return {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: SITE + '/' },
-      { '@type': 'ListItem', position: 2, name: 'Shop', item: SITE + '/pages/shop.html' },
+      { '@type': 'ListItem', position: 2, ...parent },
       { '@type': 'ListItem', position: 3, name: product.name, item: url }
     ]
   };
@@ -622,7 +637,11 @@ function infoMarkup(product) {
           <div style="background: var(--muted); color: white; padding: 1rem; border-radius: var(--radius-md); margin-top: 1.5rem; text-align: center;">
             <strong style="font-size: 1.1rem;">SOLD</strong>
             <p style="margin: 0.5rem 0 0 0; font-size: 0.9rem;">This piece has found its home</p>
-          </div>` : reserved ? `
+          </div>
+          <p style="margin-top: 1rem; font-size: 0.9rem; line-height: 1.6; color: var(--muted);">
+            Kept in our <a href="/pages/archive.html" style="color: var(--ink);">archive</a> as a record of what we source.
+            For something similar, see the <a href="/pages/shop.html" style="color: var(--ink);">pieces available now</a>.
+          </p>` : reserved ? `
           <div class="product-detail-reserved">
             <strong>RESERVED</strong>
             <p>This piece is on hold for another customer. Get in touch and we'll let you know if it becomes available again.</p>
@@ -699,7 +718,10 @@ function relatedTo(product, products) {
 
 function renderPage(product, { titleSuffix = '', related = [], saleLink = false } = {}) {
   const url = `${SITE}/pages/product/${product.slug}.html`;
-  const title = `${fullName(product)}${titleSuffix} | Robyn & Gold`;
+  // A sold piece keeps its page for good, and says so in the title a search
+  // engine shows, so nobody clicks through expecting to buy it.
+  const isSold = product.available === false;
+  const title = `${fullName(product)}${titleSuffix}${isSold ? ' (Sold)' : ''} | Robyn & Gold`;
   const description = metaDescription(product);
   const image = (product.images && product.images[0]) ? SITE + product.images[0] : `${SITE}/images/homepage.png`;
   const availability = product.available === false ? 'oldsold' : 'instock';
@@ -803,7 +825,7 @@ ${infoMarkup(product)}
         </div>
 
         <div class="related-section" id="related-section"${related.length ? '' : ' hidden'}>
-          <h2 class="related-title">You might also like</h2>
+          <h2 class="related-title">${isSold ? 'Available now' : 'You might also like'}</h2>
           <div class="product-grid" id="related-grid">${gridMarkup(related, '')}
           </div>
         </div>
@@ -947,11 +969,12 @@ ${items.join('\n')}
 
 // --- sitemap ----------------------------------------------------------------
 
-// A product belongs in the sitemap once its page is a real destination: not
-// sold, and either live or being shown ahead of its drop. A piece held back
-// with previewDrop: false stays out until a build runs after it drops.
+// A product belongs in the sitemap once its page is a real destination: live,
+// being shown ahead of its drop, or sold. Sold pages stay up as the archive, so
+// they stay listed, at a lower priority. A piece held back with
+// previewDrop: false stays out until a build runs after it drops.
 function isSitemapEligible(product) {
-  return isListed(product);
+  return product.available === false || isListed(product);
 }
 
 function renderSitemap(products) {
@@ -974,12 +997,16 @@ function renderSitemap(products) {
 
   const productUrls = products
     .filter(isSitemapEligible)
-    .map(p => ({
-      loc: `${SITE}/pages/product/${p.slug}.html`,
-      lastmod: p.createdAt ? String(p.createdAt).slice(0, 10) : undefined,
-      changefreq: 'weekly',
-      priority: '0.8'
-    }));
+    .map(p => {
+      const sold = p.available === false;
+      const changed = (sold && p.soldAt) || p.createdAt;
+      return {
+        loc: `${SITE}/pages/product/${p.slug}.html`,
+        lastmod: changed ? String(changed).slice(0, 10) : undefined,
+        changefreq: sold ? 'yearly' : 'weekly',
+        priority: sold ? '0.3' : '0.8'
+      };
+    });
 
   const urls = [...staticPages, ...productUrls]
     .map(u => {
@@ -1054,7 +1081,7 @@ function writeKeepsakeState(file, hasLive) {
 const KEEPSAKE_COPY = {
   live: {
     title: 'Keepsake Collection: Heirloom Gold & Diamond Jewellery | Robyn & Gold',
-    description: 'The Keepsake Collection from Robyn & Gold: our finest vintage gold and diamond pieces, chosen to be kept and handed on. Each one of a kind.',
+    description: 'The Keepsake Collection from Robyn & Gold: our finest vintage gold and diamond pieces, sourced in Ireland and chosen to be kept and handed on.',
     social: 'Our finest vintage gold and diamond pieces, chosen to be kept and handed on. Each one of a kind.'
   },
   coming: {
@@ -1110,7 +1137,7 @@ function shopItemListJsonLd(live) {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
     '@id': `${SITE}/pages/shop.html`,
-    name: 'Vintage & Antique Diamond Rings',
+    name: 'Vintage & Antique Gold Diamond Rings',
     url: `${SITE}/pages/shop.html`,
     isPartOf: { '@type': 'WebSite', '@id': `${SITE}/#website`, name: 'Robyn & Gold', url: `${SITE}/` },
     mainEntity: {

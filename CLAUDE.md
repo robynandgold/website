@@ -189,6 +189,7 @@ Fields: `id`, `name`, `slug`, `description`, `size`, `price`, `currency`,
 optional `soldAt`, `dropAt`, `keepsake`, `wasPrice`.
 
 - `available: false` → sold. Page stays live showing SOLD, appears in Archive.
+  It also stays in the sitemap (low priority), and its title gains "(Sold)".
 - `wasPrice` → the piece is reduced: `price` is the new, charged price and
   `wasPrice` the old one, shown struck through with the % off. Never put the
   original in `price`. It doesn't stack with a site-wide sale (the lower price

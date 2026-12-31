@@ -925,13 +925,13 @@ describe('the sitemap', () => {
     }
   });
 
-  test('it lists every listed piece and no sold ones', { skip: skip() }, async () => {
+  test('it lists every listed piece and every sold one', { skip: skip() }, async () => {
     const xml = readFileSync(path.join(SRC, 'sitemap.xml'), 'utf8');
     for (const p of listed) {
       assert.ok(xml.includes(`/pages/product/${p.slug}.html`), `${p.slug} is missing from the sitemap`);
     }
     for (const p of sold) {
-      assert.ok(!xml.includes(`/pages/product/${p.slug}.html`), `${p.slug} is sold but in the sitemap`);
+      assert.ok(xml.includes(`/pages/product/${p.slug}.html`), `${p.slug} is sold and missing from the sitemap`);
     }
   });
 });

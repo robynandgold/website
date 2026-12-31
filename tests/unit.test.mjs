@@ -88,9 +88,9 @@ describe('the build mirrors the browser', () => {
       assert.equal(BUILD.isScheduled(piece), API.isScheduled(piece));
     });
   }
-  test('the sitemap follows what is listed', () => {
+  test('the sitemap holds what is listed plus the sold archive', () => {
     for (const { piece } of cases) {
-      assert.equal(BUILD.isSitemapEligible(piece), API.isListed(piece));
+      assert.equal(BUILD.isSitemapEligible(piece), piece.available === false || API.isListed(piece));
     }
   });
 });
@@ -918,7 +918,7 @@ describe('a reserved piece', () => {
   test('a sitemap entry survives a hold', () => {
     // The page stays up and the piece may yet come back, so it keeps its URL.
     assert.equal(BUILD.isSitemapEligible({ slug: 'x', reserved: true }), true);
-    assert.equal(BUILD.isSitemapEligible({ slug: 'x', available: false }), false);
+    assert.equal(BUILD.isSitemapEligible({ slug: 'x', previewDrop: false, dropAt: new Date(Date.now() + 86400e3).toISOString() }), false);
   });
 
   test('nothing in the catalogue is both sold and reserved', () => {

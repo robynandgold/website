@@ -259,6 +259,19 @@ describe('generated product pages', () => {
     }
   });
 
+  test('structured data gives euro, used condition, metal and availability', () => {
+    for (const p of products) {
+      const html = readFileSync(path.join(dir, `${p.slug}.html`), 'utf8');
+      const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+      assert.equal(ld.offers.priceCurrency, 'EUR', p.slug);
+      assert.equal(ld.offers.itemCondition, 'https://schema.org/UsedCondition', p.slug);
+      assert.ok(ld.material, `${p.slug}: no metal in the structured data`);
+      const sold = p.available === false;
+      assert.equal(ld.offers.availability === 'https://schema.org/SoldOut', sold, p.slug);
+      assert.equal(/<title>[^<]*\(Sold\)/.test(html), sold, `${p.slug}: title disagrees about being sold`);
+    }
+  });
+
   // A product page carries TWO buy buttons: the one under the price and the
   // one in the bar that follows you up the page on a phone. The reserved
   // state was first shipped having silenced only the first, so this asks the

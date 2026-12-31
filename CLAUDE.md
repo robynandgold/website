@@ -152,7 +152,8 @@ must be applied in **all** of these, or pages will disagree:
 
 - `src/index.html`
 - `src/pages/*.html` (shop, keepsake-collection, archive, about, care, cart,
-  contact, faq, returns, terms, success, add-product)
+  contact, faq, returns, terms, success, vintage-ring-guide, ring-size-guide,
+  add-product)
 - the template inside `scripts/build.js` — then rebuild for the product pages
 
 Nav hrefs are relative and differ per file (`shop.html` vs `pages/shop.html` vs
@@ -301,6 +302,10 @@ dashboard or ask, rather than claiming a deploy is live.
   than centralising. The one exception is the band above the header: the sale
   announcement lives in `src/js/banners.js`, which every page loads, because it
   has no page-specific behaviour to follow.
+- The size chart in `src/pages/ring-size-guide.html` uses the same UK to US
+  steps as the admin page's size dropdown (UK N = US 6.75); a unit test checks
+  it against every listing. The two guide pages repeat the returns and stone
+  testing wording from the FAQ, so change them together.
 - `src/js/products.js` has no trailing newline; leave it alone.
 - `src/pages/product-detail.html` is not a page — it's a `noindex` redirect
   shim forwarding old `product-detail.html?slug=…` links to the generated

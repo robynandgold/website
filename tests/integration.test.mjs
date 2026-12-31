@@ -115,6 +115,7 @@ const PAGES = [
   '/', '/pages/shop.html', '/pages/sale.html', '/pages/keepsake-collection.html', '/pages/archive.html',
   '/pages/cart.html', '/pages/about.html', '/pages/faq.html', '/pages/contact.html',
   '/pages/terms.html', '/pages/returns.html', '/pages/care.html', '/pages/success.html',
+  '/pages/vintage-ring-guide.html', '/pages/ring-size-guide.html',
 ];
 
 describe('every page loads cleanly', () => {

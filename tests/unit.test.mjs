@@ -616,12 +616,24 @@ describe('the band above the header', () => {
     }
   });
 
+  test('the ring size guide agrees with the sizes on the listings', () => {
+    const chart = new Map([...read('pages', 'ring-size-guide.html')
+      .matchAll(/<th scope="row">([H-Z])<\/th><td>([\d.]+)<\/td>/g)].map(m => [m[1], Number(m[2])]));
+    assert.equal(chart.size, 19);
+    for (const p of catalogue()) {
+      const m = String(p.size || '').match(/UK\s*([A-Z])(½?)\s*[·/]\s*US\s*([\d.]+)/);
+      if (!m) continue;
+      assert.equal(Number(m[3]), chart.get(m[1]) + (m[2] ? 0.25 : 0), `${p.slug}: ${p.size}`);
+    }
+  });
+
   test('every hand-written page loads it', () => {
     const pages = [
       'index.html', 'pages/about.html', 'pages/archive.html', 'pages/care.html',
       'pages/cart.html', 'pages/contact.html', 'pages/faq.html',
       'pages/keepsake-collection.html', 'pages/returns.html', 'pages/shop.html',
       'pages/success.html', 'pages/terms.html', 'pages/sale.html',
+      'pages/vintage-ring-guide.html', 'pages/ring-size-guide.html',
     ];
     for (const page of pages) {
       assert.match(read(...page.split('/')), /js\/banners\.js/, `${page} does not load banners.js`);

@@ -51,7 +51,7 @@ const INJECT_PAGES = {
 const NAV_PAGES = [
   path.join(SRC, 'index.html'),
   ...['shop', 'sale', 'keepsake-collection', 'archive', 'about', 'care', 'cart',
-    'contact', 'faq', 'returns', 'terms', 'success']
+    'contact', 'faq', 'returns', 'terms', 'success', 'vintage-ring-guide', 'ring-size-guide']
     .map(name => path.join(SRC, 'pages', `${name}.html`)),
 ];
 
@@ -645,7 +645,7 @@ ${hintMarkup()}`;
   return `
         <div class="product-detail-info">
           <h1 class="product-detail-title">${escapeHtml(product.name)}</h1>
-          ${product.size ? `<p class="product-detail-meta">Size ${escapeHtml(product.size)}</p>` : ''}
+          ${product.size ? `<p class="product-detail-meta">Size ${escapeHtml(product.size)}${product.category === 'rings' && !isSold ? ' &nbsp;<a href="/pages/ring-size-guide.html" style="color: var(--ink); text-decoration: underline;">Size guide</a>' : ''}</p>` : ''}
           <p class="product-detail-price">${price}</p>
           ${isSold || reserved ? '' : `<p class="product-detail-oneoff">✦ One of a kind — only one available</p>`}
           ${buyBlock}
@@ -829,6 +829,8 @@ ${stickyBarMarkup(product)}
         <a href="/pages/terms.html" class="footer-link">T&amp;Cs</a>
         <a href="/pages/returns.html" class="footer-link">Returns</a>
         <a href="/pages/care.html" class="footer-link">Jewellery care</a>
+        <a href="/pages/vintage-ring-guide.html" class="footer-link">Buyer's guide</a>
+        <a href="/pages/ring-size-guide.html" class="footer-link">Ring size guide</a>
       </div>
       <p class="footer-meta">© <span id="year"></span> Robyn &amp; Gold. All rights reserved.</p>
     </div>
@@ -966,6 +968,8 @@ function renderSitemap(products) {
     { loc: `${SITE}/pages/archive.html`, changefreq: 'weekly', priority: '0.5' },
     { loc: `${SITE}/pages/about.html`, changefreq: 'monthly', priority: '0.7' },
     { loc: `${SITE}/pages/faq.html`, changefreq: 'monthly', priority: '0.7' },
+    { loc: `${SITE}/pages/vintage-ring-guide.html`, changefreq: 'monthly', priority: '0.7' },
+    { loc: `${SITE}/pages/ring-size-guide.html`, changefreq: 'monthly', priority: '0.7' },
     { loc: `${SITE}/pages/care.html`, changefreq: 'yearly', priority: '0.5' },
     { loc: `${SITE}/pages/contact.html`, changefreq: 'monthly', priority: '0.6' },
     { loc: `${SITE}/pages/returns.html`, changefreq: 'monthly', priority: '0.5' },
